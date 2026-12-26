@@ -1,0 +1,102 @@
+# The suit's physical description: the one copy. The point-mass flight model
+# (backend/aerodynamics), the MuJoCo model (backend/sim3d, built from this in
+# code, so there is no model file to drift) and, through them, the limiter's
+# VehicleParams all read it. backend/sim3d/parity.py refuses to arm a 3D
+# simulation whose compiled model disagrees with this file or with the envelope.
+# Every key below is required and nothing else is allowed (backend/suit_spec.py).
+# SI units; "height" is along the up axis.
+mass_kg: 100.0
+gravity_m_s2: 9.80665
+
+body:                      # the suit's origin is the centre between its soles, so altitude means the same to the
+  height_m: 1.8            # limiter in 2D and 3D; sole to crown (the look is built to it)
+
+# The articulated body (docs/specs/multi_thruster_flight.md section 9.1): one skeleton for physics and look.
+# Rest pose in the body frame: Y up, origin at the soles' centre, x to the suit's left, +z front. Joints and
+# segments ending _l mirror to _r (x negated; a hinge's y and z ranges negated, since mirroring reverses
+# rotations about the axes in the mirror plane). The rig's bones run between these joints (D1).
+skeleton:
+  joints:
+    - {name: pelvis, at: [0.0, 0.840, -0.004]}
+    - {name: neck_base, at: [0.0, 1.520, -0.008]}
+    - {name: chin, at: [0.0, 1.538, 0.0]}
+    - {name: head_top, at: [0.0, 1.791, 0.0]}
+    - {name: shoulder_l, at: [0.2058, 1.4593, 0.0]}
+    - {name: elbow_l, at: [0.2723, 1.1463, 0.0]}
+    - {name: fingertips_l, at: [0.3627, 0.7208, 0.0]}
+    - {name: hip_l, at: [0.122, 0.940, -0.006]}
+    - {name: knee_l, at: [0.150, 0.505, 0.0]}
+    - {name: ankle_l, at: [0.180, 0.070, -0.004]}
+    - {name: sole_l, at: [0.180, 0.0, -0.004]}
+  # Masses: de Leva's segment shares of 95.4 kg (100 kg less the thrusters); the forearm carries the hand, as
+  # the rig's forearm bone runs to the fingertips. Collision shapes: capsules from
+  # joint to joint, but a boot is a flat-soled box (a capsule would stand on a point): the look's boot, measured.
+  # Joints: free (the root), fixed (welded to the parent), hinge (flexion about x), hinge3 (about x, y, z).
+  # Angles are right-handed about the body axes: forward flexion of shoulder, elbow and hip is negative about x,
+  # the knee's is positive; abduction of a left limb is positive about z.
+  segments:
+    - {name: torso, parent: null, from: pelvis, to: neck_base, mass_kg: 47.41, joint: free, capsule_radius_m: 0.16}
+    - {name: head, parent: torso, from: chin, to: head_top, mass_kg: 7.73, joint: fixed, capsule_radius_m: 0.11}
+    - {name: upper_arm_l, parent: torso, from: shoulder_l, to: elbow_l, mass_kg: 2.67, joint: hinge3,
+       capsule_radius_m: 0.055, limits_rad: [[-2.8, 0.6], [-1.2, 1.2], [-0.4, 1.6]]}
+    - {name: forearm_l, parent: upper_arm_l, from: elbow_l, to: fingertips_l, mass_kg: 2.10, joint: hinge,
+       capsule_radius_m: 0.05, limits_rad: [[-2.4, 0.0]]}
+    - {name: thigh_l, parent: torso, from: hip_l, to: knee_l, mass_kg: 9.54, joint: hinge3,
+       capsule_radius_m: 0.08, limits_rad: [[-1.6, 0.5], [-0.6, 0.6], [-0.4, 0.8]]}
+    - {name: shin_l, parent: thigh_l, from: knee_l, to: ankle_l, mass_kg: 4.44, joint: hinge,
+       capsule_radius_m: 0.06, limits_rad: [[0.0, 2.2]]}
+    - {name: boot_l, parent: shin_l, from: ankle_l, to: sole_l, mass_kg: 1.38, joint: fixed,
+       box_m: {size: [0.128, 0.07, 0.328], centre: [0.2215, 0.035, 0.079]}}
+  # The pilot's muscles holding a pose. With no thrust the body stands on its boots as a stack of inverted
+  # pendulums: below ~320 N m/rad (measured: tilt after 30 s, no thrust) the hips and knees fold and it falls.
+  # 800 is 2.5x that; damping keeps the 0.1 s time constant (damping / stiffness).
+  servo: {stiffness_nm_per_rad: 800.0, damping_nms_per_rad: 80.0}
+  # The suit's position (what the limiter calls altitude) is the midpoint of these joints, each carried by the
+  # segment it ends: the soles, so a bent knee or a sagging hip never moves the floor the limiter sees.
+  ground_points: [sole_l, sole_r]
+
+# Thrusters: mount at the rest pose (body frame above); axis = thrust direction (exhaust leaves along -axis).
+# _l rows mirror to _r. Each one's mass sits at its exit (a sphere of the exit's diameter) on its segment.
+# A palm's exit is the centre of the look's palm; its axis is the flight pose's (palm down), not the rest pose's.
+thrusters:
+  - {name: boot_l, segment: boot_l, exit_m: [0.180, 0.020, -0.004], axis: [0.0, 1.0, 0.0],
+     exit_diameter_m: 0.09, cone_half_angle_rad: 0.2618, max_thrust_n: 750.0, min_thrust_n: 0.0,
+     max_thrust_slew_n_per_s: 3000.0, gimbal_rate_rad_s: 3.0, thrust_time_constant_s: 0.05, mass_kg: 1.5}
+  - {name: palm_l, segment: forearm_l, exit_m: [0.330, 0.867, 0.002], axis: [0.0, 1.0, 0.0],
+     exit_diameter_m: 0.06, cone_half_angle_rad: 0.4363, max_thrust_n: 350.0, min_thrust_n: 0.0,
+     max_thrust_slew_n_per_s: 2000.0, gimbal_rate_rad_s: 4.0, thrust_time_constant_s: 0.04, mass_kg: 0.8}
+thruster_keep_out: {keep_out_margin_m: 0.01, plume_length_m: 0.6}
+
+aerodynamics:              # lift and drag (backend/aerodynamics/flight_models/aerodynamic_forces.py)
+  wing_area_m2: 2.0
+  Cl0: 0.1                 # lift coefficient at zero angle of attack
+  Cld_alpha: 5.0           # lift slope per radian
+  Cd0: 0.02                # drag coefficient at zero lift
+  k: 0.1                   # induced drag factor
+  bluff_body:              # scripts/measure_centre_of_pressure.py on the look of b42b34a; suit frame, rest pose (LIVE flight only)
+    drag_coefficient: 1.0  # standing human: 1.0-1.3 (step4 D-2); the gust suite also flies 1.3
+    projected_area_m2: {front: 0.7309, side: 0.4345, top: 0.2304}
+    centre_of_pressure_m: {front: [0.0, 0.9306], side: [0.0051, 0.9380], top: [0.0, 0.0354]}   # [x, y], [z, y], [x, z]
+    cop_uncertainty_m: 0.0216   # half a pixel plus the furthest a limb pose moves a centroid
+
+ground:
+  altitude_m: 0.0          # must equal the envelope's min_altitude_m (the floor is the ground)
+  restitution: 0.0         # 0: inelastic; the 3D contact models only this
+  friction: 0.6            # Coulomb coefficient
+
+contact:                   # MuJoCo soft contact between suit and ground
+  time_constant_s: 0.01    # how fast penetration is pushed out (~2 mm at touchdown); at least 2 physics steps
+  damping_ratio: 4.0       # overdamped: soft contact lets go while still moving up, and at 1.0
+                           # (critically damped) that exit speed lifted a near-hover suit 2 cm
+                           # off the ground; 4.0 leaves no lift-off in 648 swept landings
+
+stance:                    # standing on the boots at the rest pose (backend/sim3d/parity.py)
+  min_tipping_margin_m: 0.06   # the rest CoM lies at least this far inside the boots' support polygon (8.35 cm today)
+
+simulation_3d:
+  physics_dt_s: 0.002      # MuJoCo step (500 Hz)
+  control_dt_s: 0.01       # brain and safety limiter tick (100 Hz); a whole number of physics steps
+  # The servos' damping on a limb's light axes (an upper arm's twist: ~0.004 kg m^2 against 30 N m s/rad)
+  # is far past explicit Euler's limit at this step (damping x step / inertia ~ 15 > 2): implicitfast
+  # integrates actuator damping implicitly. Positions still advance semi-implicitly, as before.
+  integrator: implicitfast

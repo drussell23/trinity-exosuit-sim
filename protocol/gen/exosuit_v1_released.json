@@ -1,0 +1,1299 @@
+{
+  "Abort.reason": [
+    1,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_AUTHORITY_FORCED": [
+    8
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_AUTHORITY_REFRESHED": [
+    9
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_AUTHORITY_TRUNCATED": [
+    7
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_CAPPED": [
+    4
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_HORIZONTAL_UNATTAINED": [
+    3
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_INFEASIBLE": [
+    5
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_INVALID_INPUT": [
+    6
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_TORQUE_UNATTAINED": [
+    1
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_UNSPECIFIED": [
+    0
+  ],
+  "AllocationFlag.ALLOCATION_FLAG_VERTICAL_UNATTAINED": [
+    2
+  ],
+  "AllocationRequest.actual": [
+    2,
+    "ThrusterSetpoints",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.attitude": [
+    6,
+    "Quaternion",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.dt_s": [
+    8,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.force_n": [
+    4,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.mask": [
+    9,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.previous": [
+    3,
+    "ThrusterSetpoints",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.thrusters": [
+    1,
+    "Thrusters",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.torque_nm": [
+    5,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.up": [
+    7,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationResult.flags_mask": [
+    4,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationResult.force_n": [
+    2,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationResult.iterations": [
+    6,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationResult.setpoints": [
+    1,
+    "ThrusterSetpoints",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationResult.stages_completed": [
+    5,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationResult.torque_nm": [
+    3,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "AltitudeHold.sequence": [
+    1,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AltitudeHold.target_altitude_m": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityRequest.attitude": [
+    2,
+    "Quaternion",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityRequest.mask": [
+    5,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityRequest.moment_reserve_nm": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityRequest.thrusters": [
+    1,
+    "Thrusters",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityRequest.up": [
+    3,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.deadband_used_nm": [
+    12,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.flags_mask": [
+    10,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.iterations": [
+    11,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.min_holdable_n": [
+    9,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.pitch_neg": [
+    5,
+    "VerticalInterval",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.pitch_pos": [
+    4,
+    "VerticalInterval",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.roll_neg": [
+    3,
+    "VerticalInterval",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.roll_pos": [
+    2,
+    "VerticalInterval",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.vertical_authority_n": [
+    8,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.yaw_neg": [
+    7,
+    "VerticalInterval",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.yaw_pos": [
+    6,
+    "VerticalInterval",
+    "LABEL_OPTIONAL"
+  ],
+  "AuthorityResult.zero_torque": [
+    1,
+    "VerticalInterval",
+    "LABEL_OPTIONAL"
+  ],
+  "AutopilotStatus.engaged": [
+    1,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
+  "AutopilotStatus.target_altitude_m": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Barrier.BARRIER_CEILING": [
+    1
+  ],
+  "Barrier.BARRIER_FLOOR": [
+    2
+  ],
+  "Barrier.BARRIER_UNSPECIFIED": [
+    0
+  ],
+  "ClientMessage.intent": [
+    2,
+    "Intent",
+    "LABEL_OPTIONAL"
+  ],
+  "ClientMessage.subscribe": [
+    1,
+    "Subscribe",
+    "LABEL_OPTIONAL"
+  ],
+  "Command.altitude_hold": [
+    2,
+    "AltitudeHold",
+    "LABEL_OPTIONAL"
+  ],
+  "Command.disengage": [
+    3,
+    "Disengage",
+    "LABEL_OPTIONAL"
+  ],
+  "Command.emergency_stop": [
+    4,
+    "EmergencyStop",
+    "LABEL_OPTIONAL"
+  ],
+  "Command.thrust": [
+    1,
+    "ThrustCommand",
+    "LABEL_OPTIONAL"
+  ],
+  "Disengage.sequence": [
+    1,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "EmergencyStop.reason": [
+    1,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_antipodal_error_floor": [
+    13,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_antipodal_trace": [
+    12,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_damping_ratio": [
+    8,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_inertia_triangle_tolerance": [
+    16,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_lean_fraction": [
+    9,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_log_series_angle_rad": [
+    14,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_min_damping_ratio": [
+    22,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_min_phase_margin_deg": [
+    21,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_min_principal_inertia_kgm2": [
+    15,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.attitude_natural_frequency_rad_s": [
+    7,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_cache_geom_tol": [
+    26,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_deadband_boot_axis_rad": [
+    31,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_deadband_faulted_torque_nm": [
+    30,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_deadband_low_torque_nm": [
+    33,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_deadband_palm_axis_rad": [
+    32,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_deadband_torque_nm": [
+    29,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_max_extrap_fraction": [
+    36,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_refresh_lead_ticks": [
+    37,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_refresh_lps_per_tick": [
+    35,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_refresh_trigger_fraction": [
+    34,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.authority_regularization": [
+    17,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.cone_facets": [
+    1,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.cone_reentry_margin_rad": [
+    18,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.direction_epsilon_n": [
+    11,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.max_iterations": [
+    2,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.null_space_decay_s": [
+    38,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.regularization": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.relative_torque_tolerance": [
+    24,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.relative_vertical_tolerance": [
+    27,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.slew_thrust_floor_n": [
+    10,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.telemetry_clamp_tolerance_n": [
+    19,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.torque_pin_floor_nm": [
+    25,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.torque_tolerance_nm": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.torque_weights": [
+    6,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.unit_vector_tolerance": [
+    20,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.verification_tolerance": [
+    23,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.vertical_pin_floor_n": [
+    28,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "FlightControlConfig.vertical_tolerance_n": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ForceBreakdown.drag_n": [
+    2,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ForceBreakdown.lift_n": [
+    1,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ForceBreakdown.thrust_n": [
+    3,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ForceBreakdown.torque_n_m": [
+    5,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ForceBreakdown.total_n": [
+    4,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "Hover.altitude_m": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Inertia.xx": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Inertia.xy": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Inertia.xz": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Inertia.yy": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Inertia.yz": [
+    6,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Inertia.zz": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Intent.abort": [
+    5,
+    "Abort",
+    "LABEL_OPTIONAL"
+  ],
+  "Intent.hover": [
+    2,
+    "Hover",
+    "LABEL_OPTIONAL"
+  ],
+  "Intent.land": [
+    4,
+    "Land",
+    "LABEL_OPTIONAL"
+  ],
+  "Intent.sequence": [
+    1,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "Intent.waypoint": [
+    3,
+    "Waypoint",
+    "LABEL_OPTIONAL"
+  ],
+  "IntentAck.accepted": [
+    2,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
+  "IntentAck.reason": [
+    3,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "IntentAck.sequence": [
+    1,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "IntentKind.INTENT_KIND_ABORT": [
+    5
+  ],
+  "IntentKind.INTENT_KIND_HOLD": [
+    6
+  ],
+  "IntentKind.INTENT_KIND_HOVER": [
+    2
+  ],
+  "IntentKind.INTENT_KIND_LAND": [
+    4
+  ],
+  "IntentKind.INTENT_KIND_PARKED": [
+    1
+  ],
+  "IntentKind.INTENT_KIND_UNSPECIFIED": [
+    0
+  ],
+  "IntentKind.INTENT_KIND_WAYPOINT": [
+    3
+  ],
+  "IntentStatus.kind": [
+    2,
+    "IntentKind",
+    "LABEL_OPTIONAL"
+  ],
+  "IntentStatus.sequence": [
+    1,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "IntentStatus.target_m": [
+    3,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "Limit.LIMIT_ALLOCATION": [
+    17
+  ],
+  "Limit.LIMIT_ATTITUDE": [
+    16
+  ],
+  "Limit.LIMIT_BATTERY": [
+    9
+  ],
+  "Limit.LIMIT_CEILING": [
+    5
+  ],
+  "Limit.LIMIT_CLOCK": [
+    15
+  ],
+  "Limit.LIMIT_DESCENT_RATE": [
+    7
+  ],
+  "Limit.LIMIT_ESTOP": [
+    13
+  ],
+  "Limit.LIMIT_FLOOR": [
+    6
+  ],
+  "Limit.LIMIT_GROUND_IDLE": [
+    21
+  ],
+  "Limit.LIMIT_INVALID_COMMAND": [
+    12
+  ],
+  "Limit.LIMIT_INVALID_TELEMETRY": [
+    11
+  ],
+  "Limit.LIMIT_MAX_THRUST": [
+    1
+  ],
+  "Limit.LIMIT_MIN_THRUST": [
+    2
+  ],
+  "Limit.LIMIT_MOMENT_RESERVE": [
+    19
+  ],
+  "Limit.LIMIT_SLEW": [
+    3
+  ],
+  "Limit.LIMIT_STALE_SEQUENCE": [
+    14
+  ],
+  "Limit.LIMIT_STATE_INVALID": [
+    20
+  ],
+  "Limit.LIMIT_TEMPERATURE": [
+    10
+  ],
+  "Limit.LIMIT_THRUSTER_FAULT": [
+    18
+  ],
+  "Limit.LIMIT_TILT": [
+    4
+  ],
+  "Limit.LIMIT_UNSPECIFIED": [
+    0
+  ],
+  "Limit.LIMIT_WATCHDOG": [
+    8
+  ],
+  "Mode.MODE_FAILSAFE": [
+    2
+  ],
+  "Mode.MODE_FAILSAFE_LATCHED": [
+    3
+  ],
+  "Mode.MODE_NOMINAL": [
+    1
+  ],
+  "Mode.MODE_STOPPED": [
+    4
+  ],
+  "Mode.MODE_UNSPECIFIED": [
+    0
+  ],
+  "Quaternion.w": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Quaternion.x": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Quaternion.y": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Quaternion.z": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ReferencePlantParams.body_inertia_kgm2": [
+    2,
+    "Inertia",
+    "LABEL_OPTIONAL"
+  ],
+  "ReferencePlantParams.control_dt_s": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ReferencePlantParams.gravity_m_s2": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ReferencePlantParams.ideal_actuators": [
+    7,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
+  "ReferencePlantParams.mass_kg": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ReferencePlantParams.substeps": [
+    6,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "ReferencePlantParams.thrusters": [
+    3,
+    "Thrusters",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.brake_authority_fraction": [
+    13,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.failsafe_descent_rate_m_s": [
+    14,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.failsafe_rate_gain_per_s": [
+    15,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_altitude_m": [
+    7,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_angular_rate_rad_s": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_descent_rate_m_s": [
+    8,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_quaternion_norm_error": [
+    12,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_temp_c": [
+    11,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_thrust_n": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_thrust_slew_n_per_s": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_tilt_rad": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.max_touchdown_speed_m_s": [
+    16,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.min_altitude_m": [
+    6,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.min_battery_soc": [
+    10,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.min_moment_reserve_nm": [
+    17,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.min_thrust_n": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.watchdog_timeout_ms": [
+    9,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_contact_gap_m": [
+    24,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_cutback_thrust_fraction": [
+    22,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_debounce_s": [
+    20,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_drop_speed_m_s": [
+    25,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_max_speed_m_s": [
+    21,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_min_contact_fraction": [
+    27,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_takeoff_thrust_fraction": [
+    23,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.wow_window_s": [
+    26,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.applied": [
+    10,
+    "ThrusterSetpoints",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.authority_deadband_used_nm": [
+    14,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.braking_margin_m": [
+    8,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.braking_toward": [
+    6,
+    "Barrier",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.clamped_thrust_delta_n": [
+    9,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.command_sequence": [
+    4,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.limits_hit_mask": [
+    3,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.mode": [
+    5,
+    "Mode",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.stopping_altitude_m": [
+    7,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.thrust_n": [
+    1,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.thruster_fault_mask": [
+    12,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.torque_nm": [
+    11,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.verdict": [
+    2,
+    "Verdict",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.vertical_authority_n": [
+    13,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ServerMessage.ack": [
+    3,
+    "IntentAck",
+    "LABEL_OPTIONAL"
+  ],
+  "ServerMessage.closed": [
+    4,
+    "StreamClosed",
+    "LABEL_OPTIONAL"
+  ],
+  "ServerMessage.hello": [
+    1,
+    "StreamHello",
+    "LABEL_OPTIONAL"
+  ],
+  "ServerMessage.telemetry": [
+    2,
+    "Telemetry",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamClosed.reason": [
+    1,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.control_period_ns": [
+    6,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.envelope_sha256": [
+    2,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.model_sha256": [
+    3,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.physics_period_ns": [
+    5,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.protocol_version": [
+    1,
+    "TYPE_UINT32",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.queue_depth": [
+    9,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.rate_hz": [
+    7,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.role": [
+    8,
+    "StreamRole",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamHello.suit_spec_sha256": [
+    4,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "StreamRole.STREAM_ROLE_BRAIN": [
+    2
+  ],
+  "StreamRole.STREAM_ROLE_UNSPECIFIED": [
+    0
+  ],
+  "StreamRole.STREAM_ROLE_VIEWER": [
+    1
+  ],
+  "Subscribe.client_name": [
+    1,
+    "TYPE_STRING",
+    "LABEL_OPTIONAL"
+  ],
+  "Subscribe.max_rate_hz": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Subscribe.role": [
+    2,
+    "StreamRole",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.angular_velocity_rps": [
+    6,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.attitude": [
+    5,
+    "Quaternion",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.battery_soc": [
+    7,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.inertia_kgm2": [
+    11,
+    "Inertia",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.limb_torque_feedforward_nm": [
+    12,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.max_temp_c": [
+    8,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.on_ground": [
+    4,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.position_m": [
+    2,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.sim_time_s": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.thrusters": [
+    9,
+    "Thrusters",
+    "LABEL_OPTIONAL"
+  ],
+  "SuitState.velocity_mps": [
+    3,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.air_density_kgpm3": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.autopilot": [
+    4,
+    "AutopilotStatus",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.forces": [
+    2,
+    "ForceBreakdown",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.frame": [
+    7,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.intent": [
+    8,
+    "IntentStatus",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.safety": [
+    5,
+    "SafetyStatus",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.sim_time_ns": [
+    6,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "Telemetry.state": [
+    1,
+    "SuitState",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrustCommand.heading_rad": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrustCommand.sequence": [
+    1,
+    "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrustCommand.thrust_n": [
+    2,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterGeometry.THRUSTER_GEOMETRY_LIVE": [
+    1
+  ],
+  "ThrusterGeometry.THRUSTER_GEOMETRY_POINT_MASS": [
+    2
+  ],
+  "ThrusterGeometry.THRUSTER_GEOMETRY_UNSPECIFIED": [
+    0
+  ],
+  "ThrusterSetpoint.direction": [
+    2,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterSetpoint.thrust_n": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterSetpoints.boot_l": [
+    1,
+    "ThrusterSetpoint",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterSetpoints.boot_r": [
+    2,
+    "ThrusterSetpoint",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterSetpoints.palm_l": [
+    3,
+    "ThrusterSetpoint",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterSetpoints.palm_r": [
+    4,
+    "ThrusterSetpoint",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.cone_half_angle_rad": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.gimbal_rate_rad_s": [
+    7,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.healthy": [
+    10,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.lever_m": [
+    1,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.max_thrust_n": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.max_thrust_slew_n_per_s": [
+    6,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.measured_thrust_n": [
+    9,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.min_thrust_n": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.neutral_axis": [
+    2,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "ThrusterState.time_constant_s": [
+    8,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Thrusters.boot_l": [
+    1,
+    "ThrusterState",
+    "LABEL_OPTIONAL"
+  ],
+  "Thrusters.boot_r": [
+    2,
+    "ThrusterState",
+    "LABEL_OPTIONAL"
+  ],
+  "Thrusters.palm_l": [
+    3,
+    "ThrusterState",
+    "LABEL_OPTIONAL"
+  ],
+  "Thrusters.palm_r": [
+    4,
+    "ThrusterState",
+    "LABEL_OPTIONAL"
+  ],
+  "Vector3.x": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Vector3.y": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Vector3.z": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "VehicleParams.gravity_m_s2": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "VehicleParams.mass_kg": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Verdict.VERDICT_FAILSAFE": [
+    5
+  ],
+  "Verdict.VERDICT_LIMITED": [
+    2
+  ],
+  "Verdict.VERDICT_PASSED": [
+    1
+  ],
+  "Verdict.VERDICT_REJECTED": [
+    3
+  ],
+  "Verdict.VERDICT_STOPPED": [
+    4
+  ],
+  "Verdict.VERDICT_UNSPECIFIED": [
+    0
+  ],
+  "VerticalInterval.feasible": [
+    3,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
+  "VerticalInterval.lower_n": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "VerticalInterval.upper_n": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "Waypoint.position_m": [
+    1,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ]
+}

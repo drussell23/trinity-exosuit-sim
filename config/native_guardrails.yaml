@@ -1,0 +1,8 @@
+# Native guardrails policy: what scripts/native_check.py runs before C/C++ merges.
+# native/.clang-tidy's readability-function-size LineThreshold must equal
+# max_function_lines (a test holds the two equal).
+max_function_lines: 30
+# Every preset in native/CMakePresets.json that must pass, in order.
+presets: [dev, asan-ubsan, tsan, release, fuzz]
+# Seconds each libFuzzer target runs in the fuzz preset.
+fuzz_seconds: 60

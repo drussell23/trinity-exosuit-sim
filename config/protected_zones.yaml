@@ -1,0 +1,21 @@
+# Paths whose changes need explicit review: safety bounds, physics and the wire contract.
+# scripts/tests/test_protected_zones.py checks that every entry still names something in the repo.
+protected:
+  - path: native/**
+    why: the C++ safety limiter; every thrust command passes it
+  - path: config/safety_envelope.yaml
+    why: every bound the limiter enforces
+  - path: config/suit_spec.yaml
+    why: the suit's one physical description; every model and the limiter's VehicleParams come from it
+  - path: backend/sim3d/parity.py
+    why: refuses to arm a 3D model that drifts from the spec or the envelope; weakening it hides drift
+  - path: protocol/**
+    why: the wire and ABI contract, including the limiter's C structs
+  - path: config/flight_control.yaml
+    why: the thrust allocator's settings, among them rule F1's cone facets and re-entry margin
+  - path: config/protected_zones.yaml
+    why: this list
+  - path: config/flight_tests.yaml
+    why: step 4's flight test gates; weakening one hides a failure
+  - path: config/landing_sweep.yaml
+    why: the landing sweep's grid and pass criteria; weakening them hides a failure

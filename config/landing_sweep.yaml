@@ -1,0 +1,26 @@
+# The 3D landing sweep (scripts/landing_sweep_3d.py): the grid it flies and what each landing must do.
+# Every value is checked by the script's load_sweep_config before a landing is flown.
+
+grid:
+  heights_m: [2.0, 30.0, 120.0]
+  # 4 ms cannot arm: rule F1 is single-tick (docs/specs/step3_limiter_pipeline.md §12 decision 3)
+  ticks_s: [0.010, 0.020]
+  hover_fractions: [0.0, 0.5, 0.9, 0.97, 0.99, 0.995]
+  brains: [constant, silent]          # silent: asks for one second, then the watchdog's failsafe descent
+  slews_n_per_s: [2000.0, 3000.0, 4000.0, 6000.0, 8000.0, 10000.0]
+  silent_after_s: 1.0
+  fall_limit_s: 120.0
+  settle_s: 150.0                     # judged this long after touchdown
+
+verdict:
+  touchdown_speed_margin: 0.01        # max_touchdown_speed_m_s may be exceeded by this share (numerics)
+  # A start no thrust can land from (backend/sim3d/landing_bound.py puts its best touchdown over the envelope's: 2 m up,
+  # thrusters off, 2000 N/s) is judged against that best instead. One 10 ms tick of full braking is 0.08 m/s, and the
+  # speed is read on the last tick before contact.
+  bound_margin_m_s: 0.10
+  # --against: a landable case may touch down this much faster than its own point-mass run (step4_mujoco_flight.md §9.3)
+  revalidation_max_touchdown_increase_m_s: 0.05
+  upright_tolerance_deg: 2.0          # the final tilt
+  rest_speed_m_s: 1.0e-3              # at the end: on the floor and slower than this
+  # After touchdown a geom stays on the floor on every tick: weight-on-wheels ground idle
+  # (docs/specs/step4_mujoco_flight.md §3.2) puts the suit's weight on its boots, so no landing may leave it.

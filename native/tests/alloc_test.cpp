@@ -1,0 +1,111 @@
+// alloc_test.cpp -- evaluate() and the allocator never touch the heap. Every global
+// operator new in this program is counted; a burst of control ticks across every mode
+// (nominal, limited, failsafe, stopped), and allocator ticks across every mask, the
+// authority LPs and bad input, must not move the count.
+#include "allocator_fixture.hpp"
+#include "check.hpp"
+#include "fixture.hpp"
+#include "workload.hpp"
+
+#include "exosuit/allocator.hpp"
+#include "exosuit/safety_limiter.hpp"
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <cmath>
+#include <cstdlib>
+#include <memory>
+#include <new>
+
+namespace {
+// The counter must be global: the replaced operator new is global.
+std::atomic<std::size_t> g_allocations{0};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+}  // namespace
+
+// Counting replacements for the global allocation functions (test-only).
+// NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads,hicpp-no-malloc,misc-no-recursion,readability-inconsistent-declaration-parameter-name)
+void *operator new(std::size_t size) {
+    g_allocations.fetch_add(1, std::memory_order_relaxed);
+    if (void *p = std::malloc(size == 0 ? 1 : size)) {
+        return p;
+    }
+    throw std::bad_alloc();
+}
+void operator delete(void *p) noexcept { std::free(p); }
+void operator delete(void *p, std::size_t /*size*/) noexcept { std::free(p); }
+// NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads,hicpp-no-malloc,misc-no-recursion,readability-inconsistent-declaration-parameter-name)
+
+namespace {
+
+// Allocator ticks after construction: flown feedback, every mask, authority, bad input.
+void allocator_burst() {
+    namespace t = exosuit::test;
+    auto allocator = std::make_unique<exosuit::Allocator>(t::flight_config(), t::kControlDt);
+    exosuit_allocation_request req = t::hover_request();
+    const std::size_t before = g_allocations.load();
+    for (std::uint64_t i = 0; i < 2'000; ++i) {
+        req.mask = (i / 50) % 16;
+        req.torque_nm = exosuit::Vec3{.x = 20.0 * std::sin(static_cast<double>(i) * 0.1), .y = 0.0, .z = 0.0};
+        const exosuit_allocation_result r = allocator->allocate(req);
+        req.actual = r.setpoints;
+        req.previous = r.setpoints;
+        (void)allocator->authority(t::authority_request(40.0, req.mask));
+    }
+    req.force_n.x = std::nan("");
+    (void)allocator->allocate(req);
+    exosuit::test::check(g_allocations.load() == before, "the allocator allocated on the heap");
+}
+
+// The step 3 pipeline in both geometries: allocation, A_v, the attitude loop, a cold thruster fault every
+// kFaultPeriod ticks, the reset after it, and a non-finite heading that stops the suit.
+void pipeline_burst(exosuit_thruster_geometry geometry) {
+    namespace t = exosuit::test;
+    t::Suit suit(t::arming(geometry));
+    const std::size_t before = g_allocations.load();
+    std::uint64_t now = 0;
+    for (std::size_t i = 0; i < 4'000; ++i) {
+        if (i % t::kFaultPeriod == 0) {
+            (void)suit.reset_estop(t::workload_state(i - (i % (2 * t::kFaultPeriod)), geometry));
+        }
+        now += t::kTickNs;
+        const exosuit_thrust_command c = t::workload_command(i);
+        (void)suit.evaluate(t::workload_state(i, geometry), &c, now);
+    }
+    exosuit_thrust_command bad = t::workload_command(4'000);
+    bad.heading_rad = std::nan("");
+    (void)suit.evaluate(t::workload_state(4'000, geometry), &bad, now + t::kTickNs);
+    t::check(g_allocations.load() == before, "evaluate() allocated on the heap in the pipeline burst");
+    t::check(suit.mode() == EXOSUIT_MODE_STOPPED, "a non-finite heading stopped the suit");
+}
+
+}  // namespace
+
+int main() {
+    allocator_burst();
+    pipeline_burst(EXOSUIT_THRUSTER_GEOMETRY_LIVE);
+    pipeline_burst(EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS);
+    using exosuit::kUp;
+    using exosuit::test::command;
+    using exosuit::test::kTickNs;
+    using exosuit::test::state_at;
+    exosuit_envelope_fault fault{};
+    auto limiter = exosuit::SafetyLimiter::create(exosuit::test::arming(), fault);
+    exosuit_suit_state high = state_at(495.0, 15.0);
+    const std::size_t before = g_allocations.load();
+    std::uint64_t now = 0;
+    for (std::uint64_t i = 1; i <= 20'000; ++i) {
+        now += kTickNs;
+        const exosuit_thrust_command c = command(i, kUp * (i % 7 == 0 ? 9000.0 : 900.0));
+        const bool silent = (i / 100) % 3 == 0;
+        (void)limiter->evaluate(i % 2 == 0 ? high : state_at(50.0), silent ? nullptr : &c, now);
+        if (i == 15'000) {
+            limiter->request_estop();
+        }
+    }
+    high.attitude.w = 2.0;
+    (void)limiter->evaluate(high, nullptr, now + kTickNs);
+    exosuit::test::check(g_allocations.load() == before, "evaluate() allocated on the heap");
+    exosuit::test::check(limiter->mode() == EXOSUIT_MODE_STOPPED, "the burst reached the stopped mode too");
+    return exosuit::test::finish("alloc_test");
+}

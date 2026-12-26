@@ -1,0 +1,33 @@
+# Safety envelope: every bound the native safety limiter enforces.
+# Every SafetyEnvelope field of protocol/exosuit/v1/suit.proto must appear here,
+# and nothing else. The limiter refuses to arm if any value is missing, not a
+# finite number, out of its range, or inconsistent with the others (for example
+# a ceiling below the floor, or a max thrust that cannot lift the suit).
+# Vehicle mass and gravity come from the flight model, not from this file.
+max_thrust_n: 2000.0             # N
+min_thrust_n: 0.0                # N, engine idle
+max_thrust_slew_n_per_s: 4000.0  # N/s
+max_tilt_rad: 0.6                # ~34 degrees from vertical
+max_angular_rate_rad_s: 3.0
+min_altitude_m: 0.0              # floor: the ground plane
+max_altitude_m: 500.0            # ceiling
+max_descent_rate_m_s: 10.0
+watchdog_timeout_ms: 250.0       # brain silence before the failsafe descent
+min_battery_soc: 0.15
+max_temp_c: 85.0
+max_quaternion_norm_error: 0.01
+brake_authority_fraction: 0.8    # plan braking with 80% of the physical authority
+failsafe_descent_rate_m_s: 2.0
+failsafe_rate_gain_per_s: 1.5
+max_touchdown_speed_m_s: 0.5     # landing: sink rate the suit may meet the floor with
+min_moment_reserve_nm: 20.0      # step 3 S4: moment kept on every axis while holding weight; below: land now
+
+# Weight-on-wheels ground idle (docs/specs/step4_mujoco_flight.md §3.2): once the suit stands on its boots,
+# slow and not asking to climb, thrust idles until the brain commands a takeoff.
+wow_window_s: 0.20                  # contact is counted over this window (at most 64 control ticks)...
+wow_min_contact_fraction: 0.10      # ...and thrust idles once this share had contact, slow, not climbing (at 0.15 a landing still hops 0.5 mm)
+wow_max_speed_m_s: 0.05             # |vertical speed| at most this while arming
+wow_cutback_thrust_fraction: 1.01   # arming needs the command's upward thrust under this share of the weight
+wow_takeoff_thrust_fraction: 1.05   # a command at or above this share of the weight releases at once
+wow_contact_gap_m: 0.02             # released (no contact) when the altitude rises this far above min_altitude_m
+wow_drop_speed_m_s: 0.30            # released (no contact) when sinking faster than this: dropped off an edge

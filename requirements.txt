@@ -1,0 +1,23 @@
+# Python dependencies of the suit simulation, pinned to the versions the test
+# suites pass on. Install into the repo's own git-ignored virtualenv, never into
+# another project's:
+#   python3.12 -m venv .venv
+#   .venv/bin/python -m pip install -r requirements.txt
+
+# Flight physics, control, safety binding
+numpy==2.5.5
+scipy==1.18.1
+PyYAML==6.0.4
+matplotlib==3.11.2      # plots from the simulation runner
+
+# 3D rigid-body physics and its viewer (Apache-2.0)
+mujoco==4.1.0
+
+# Protocol code generation (protocol/codegen.py reads protoc's descriptor set)
+protobuf==7.37.0
+
+# The suit stream's WebSocket transport for browsers (backend/stream/websocket.py)
+websockets==17.4
+
+# Tests
+pytest==9.2.0

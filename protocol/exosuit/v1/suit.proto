@@ -1,0 +1,503 @@
+// Trinity Exo Suit protocol, version 1 (draft).
+// SI units throughout. World frame: Y is up.
+//
+// The messages marked [abi] also cross the native C ABI: protocol/codegen.py turns
+// them into native/include/exosuit/protocol_v1.h (C structs and enums) and
+// protocol/gen/exosuit_v1_abi.json (read by Python to build matching ctypes
+// structs). An [abi] message may only hold double, uint64, bool, enums and other
+// [abi] messages, so it maps to a plain C struct with no allocation.
+syntax = "proto3";
+
+package exosuit.v1;
+
+// [abi]
+message Vector3 {
+  double x = 1;
+  double y = 2;
+  double z = 3;
+}
+
+// [abi] Unit quaternion, body to world. Identity is w = 1.
+message Quaternion {
+  double w = 1;
+  double x = 2;
+  double y = 3;
+  double z = 4;
+}
+
+// [abi] One thruster as the allocator sees it this tick (world frame, from the live pose).
+message ThrusterState {
+  Vector3 lever_m = 1;                 // nozzle exit minus the whole-body centre of mass
+  Vector3 neutral_axis = 2;            // thrust direction with the gimbal centred (unit)
+  double cone_half_angle_rad = 3;
+  double max_thrust_n = 4;
+  double min_thrust_n = 5;
+  double max_thrust_slew_n_per_s = 6;
+  double gimbal_rate_rad_s = 7;
+  double time_constant_s = 8;          // first-order thrust lag; 0: the setpoint is made at once
+  Vector3 measured_thrust_n = 9;       // what the thruster reports making
+  bool healthy = 10;                   // its own health flag; false masks it at once
+}
+
+// [abi] Inertia about the centre of mass, world frame: the upper triangle of the symmetric tensor.
+message Inertia {
+  double xx = 1;
+  double yy = 2;
+  double zz = 3;
+  double xy = 4;
+  double xz = 5;
+  double yz = 6;
+}
+
+// How the limiter reads thruster geometry (docs/specs/step3_limiter_pipeline.md S1), fixed when it is armed.
+enum ThrusterGeometry {
+  THRUSTER_GEOMETRY_UNSPECIFIED = 0;  // refused
+  THRUSTER_GEOMETRY_LIVE = 1;         // world frame from the live pose, every tick
+  THRUSTER_GEOMETRY_POINT_MASS = 2;   // body frame, zero levers, turned by the desired attitude (ideal attitude)
+}
+
+// [abi] Fixed slots: no repeated fields cross the ABI.
+message Thrusters {
+  ThrusterState boot_l = 1;
+  ThrusterState boot_r = 2;
+  ThrusterState palm_l = 3;
+  ThrusterState palm_r = 4;
+}
+
+// [abi] Body state as the flight model integrates it, plus the health inputs
+// the safety limiter needs.
+message SuitState {
+  double sim_time_s = 1;                 // simulation time, seconds
+  Vector3 position_m = 2;                // world position, metres
+  Vector3 velocity_mps = 3;              // world velocity, m/s
+  bool on_ground = 4;
+  Quaternion attitude = 5;               // body to world
+  Vector3 angular_velocity_rps = 6;      // body rates, rad/s
+  double battery_soc = 7;                // state of charge, 0..1
+  double max_temp_c = 8;                 // hottest monitored component, deg C
+  Thrusters thrusters = 9;               // LIVE: world frame about the CoM; POINT_MASS: body-frame axes, zero levers;
+                                         // measured_thrust_n is world in both
+  // 10 (centre_of_mass_m) is reserved for the step that first reads it (docs/specs/step3_limiter_pipeline.md S3)
+  Inertia inertia_kgm2 = 11;             // about the CoM, world frame; LIVE only (POINT_MASS does not read it)
+  Vector3 limb_torque_feedforward_nm = 12;  // world; the limb-momentum feedforward (zero until step 4 fills it)
+}
+
+// [abi] The test-only reference plant (native/tests/reference_plant): never part of libexosuit_native. One rigid
+// body about its centre of mass, flown by setpoints (docs/specs/step4_mujoco_flight.md §5.2).
+message ReferencePlantParams {
+  double mass_kg = 1;
+  Inertia body_inertia_kgm2 = 2;   // about the CoM, body frame
+  Thrusters thrusters = 3;         // body-frame levers (from the CoM) and axes, ratings, time constants, gimbal rates
+  double gravity_m_s2 = 4;
+  double control_dt_s = 5;
+  uint64 substeps = 6;             // integration steps per control tick
+  bool ideal_actuators = 7;        // true: each makes its setpoint at once; false: lag and gimbal rate
+}
+
+// [abi] Brain or operator -> suit: requested total thrust.
+message ThrustCommand {
+  uint64 sequence = 1;   // strictly increasing per sender; stale or repeated sequences are rejected
+  Vector3 thrust_n = 2;  // requested total thrust, newtons, world frame
+  double heading_rad = 3;  // facing about world up; 0 faces +Z; the native attitude controller holds it
+}
+
+// [abi] Every bound the safety limiter enforces. Loaded from
+// config/safety_envelope.yaml; the limiter refuses to arm unless every field is
+// finite and consistent (see native/src/envelope.cpp).
+message SafetyEnvelope {
+  double max_thrust_n = 1;               // largest thrust magnitude
+  double min_thrust_n = 2;               // smallest thrust magnitude (engine idle)
+  double max_thrust_slew_n_per_s = 3;    // largest change of the thrust vector per second
+  double max_tilt_rad = 4;               // thrust direction and body tilt from vertical
+  double max_angular_rate_rad_s = 5;     // body rotation rate
+  double min_altitude_m = 6;             // floor the suit must not descend through
+  double max_altitude_m = 7;             // ceiling the suit must not climb through
+  double max_descent_rate_m_s = 8;       // fastest allowed sink rate (positive number)
+  double watchdog_timeout_ms = 9;        // brain silence before the failsafe takes over
+  double min_battery_soc = 10;           // below this: latched failsafe descent
+  double max_temp_c = 11;                // above this: latched failsafe descent
+  double max_quaternion_norm_error = 12; // | |q| - 1 | above this: telemetry is invalid
+  double brake_authority_fraction = 13;  // share of the physical braking acceleration the barrier plans with, (0, 1]
+  double failsafe_descent_rate_m_s = 14; // sink rate the failsafe flies (positive number)
+  double failsafe_rate_gain_per_s = 15;  // how fast the failsafe corrects its sink rate
+  double max_touchdown_speed_m_s = 16;   // sink rate the suit may meet the floor with (landing), (0, max_descent_rate]
+  double min_moment_reserve_nm = 17;     // moment kept on every axis while holding weight; below it: land now
+  // 18-19 (thruster_fault_residual_n, thruster_fault_window_s) ship with step 5's residual detector
+  // Weight-on-wheels ground idle (docs/specs/step4_mujoco_flight.md §3.2)
+  reserved 20;                             // wow_debounce_s: replaced by the contact window (step 4f-0)
+  reserved "wow_debounce_s";
+  double wow_max_speed_m_s = 21;           // |vertical speed| at most this while arming
+  double wow_cutback_thrust_fraction = 22; // arming needs the command's upward thrust under this share of the weight
+  double wow_takeoff_thrust_fraction = 23; // a command at or above this share of the weight releases at once
+  double wow_contact_gap_m = 24;           // with no contact: released this far above min_altitude_m
+  double wow_drop_speed_m_s = 25;          // with no contact: released when sinking faster than this
+  double wow_window_s = 26;                // contact is counted over this long (at most 64 control ticks)...
+  double wow_min_contact_fraction = 27;    // ...and thrust idles once this share of its ticks, this one included, had it
+}
+
+// [abi] Vehicle properties the limiter needs to turn thrust into acceleration.
+// Filled from the simulation's suit config, never from the envelope file.
+message VehicleParams {
+  double mass_kg = 1;
+  double gravity_m_s2 = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Thrust allocation (docs/specs/multi_thruster_flight.md §4, §6; step 2:
+// docs/specs/step2_allocator.md). The native allocator splits a net force and a
+// torque across the four thrusters. Fields ship with the step that first fills
+// them; the numbers are the ones the spec fixed.
+// ---------------------------------------------------------------------------
+
+// [abi] One setpoint, or one thruster's lagged actual state.
+message ThrusterSetpoint {
+  double thrust_n = 1;                 // along direction
+  Vector3 direction = 2;               // world, unit
+}
+
+// [abi]
+message ThrusterSetpoints {
+  ThrusterSetpoint boot_l = 1;
+  ThrusterSetpoint boot_r = 2;
+  ThrusterSetpoint palm_l = 3;
+  ThrusterSetpoint palm_r = 4;
+}
+
+// [abi] Allocation settings (config/flight_control.yaml), checked by native/src/envelope.cpp
+// before an allocator is created. The attitude fields 7-9 and 12-16 ship with step 3.
+message FlightControlConfig {
+  uint64 cone_facets = 1;               // even, 4..16 (compile-time capacity 16)
+  uint64 max_iterations = 2;            // 1..256 (compile-time capacity)
+  double regularization = 3;            // epsilon on ||u - u_prev||^2, scaled variables, normalized objective
+  double torque_tolerance_nm = 4;       // delta_tau: torque pin of stages 2 and 3
+  double vertical_tolerance_n = 5;      // delta_F: vertical pin of stage 3
+  Vector3 torque_weights = 6;           // x: roll (about body z, forward), y: pitch (body x, left), z: yaw (body y, up)
+  // attitude_* fields load from flight_control.yaml's `attitude:` section, without the prefix
+  double attitude_natural_frequency_rad_s = 7;  // omega_n: K_R = omega_n^2 J_c
+  double attitude_damping_ratio = 8;            // zeta: K_omega = 2 zeta omega_n J_c
+  double attitude_lean_fraction = 9;            // (0, 1): body lean as a share of the force's tilt
+  double slew_thrust_floor_n = 10;      // the lateral slew cone's apex sits this far behind zero thrust
+  double direction_epsilon_n = 11;      // under this a thrust has no direction of its own
+  double attitude_antipodal_trace = 12;         // tr(Rd^T R) below this: the error is theta along the eigen-axis
+  double attitude_antipodal_error_floor = 13;   // ...signed by e's skew part while that is at least this
+  double attitude_log_series_angle_rad = 14;    // under this angle theta / sin(theta) is its Taylor series
+  double attitude_min_principal_inertia_kgm2 = 15;  // every Cholesky pivot of J_c at least this
+  double attitude_inertia_triangle_tolerance = 16;  // each principal moment <= the sum of the others, within this
+  double authority_regularization = 17; // epsilon_LP of the authority LPs, scaled, normalized objective
+  double cone_reentry_margin_rad = 18;  // rule F1 keeps this much gimbal reach beyond the facets' gap
+  double telemetry_clamp_tolerance_n = 19;   // a measured thrust this far over T_max is clamped; further: a fault
+  double unit_vector_tolerance = 20;         // a thruster axis this near unit length is renormalized
+  double attitude_min_phase_margin_deg = 21; // the attitude loop's open-loop phase margin at arming, at least
+  double attitude_min_damping_ratio = 22;    // attitude_damping_ratio at least this
+  double verification_tolerance = 23;        // setpoint check allowance, relative to T_max (solver rounding)
+  double relative_torque_tolerance = 24;     // (0, 1): stages 2-3 may give back this share of stage 1's torque progress
+  double torque_pin_floor_nm = 25;           // the relative pin never tightens below this (< torque_tolerance_nm)
+  reserved 26;                               // authority_cache_geom_tol: replaced by the certificate (step 4)
+  reserved "authority_cache_geom_tol";
+  double relative_vertical_tolerance = 27;   // (0, 1): stage 3 may give back this share of stage 2's vertical progress
+  double vertical_pin_floor_n = 28;          // the relative vertical pin never tightens below this (< vertical_tolerance_n)
+  // The certified authority deadband (docs/specs/step4_mujoco_flight.md §4).
+  double authority_deadband_torque_nm = 29;          // rho, healthy mask: N m of reserve inflation a certificate may spend
+  double authority_deadband_faulted_torque_nm = 30;  // rho, any thruster masked
+  double authority_deadband_boot_axis_rad = 31;      // delta_a of the boots (slots 0-1): axes within this of the anchor's
+  double authority_deadband_palm_axis_rad = 32;      // delta_a of the palms (slots 2-3), which ride the forearms
+  double authority_deadband_low_torque_nm = 33;      // rho_low <= both rho: the lower LPs' inflation (low-thrust bound)
+  double authority_refresh_trigger_fraction = 34;    // (0, 1): start the next certificate at this share of its budget
+  uint64 authority_refresh_lps_per_tick = 35;        // 1..14: a refresh's LPs solved per tick
+  double authority_max_extrap_fraction = 36;         // (0, 1): an extrapolated anchor stays within this share of the deadband
+  double authority_refresh_lead_ticks = 37;          // >= 0: also start a refresh this many ticks before its LPs would finish late
+  double null_space_decay_s = 38;                    // > 0: time constant by which thrust that cancels out is drawn down
+}
+
+// [abi] One allocation call.
+message AllocationRequest {
+  Thrusters thrusters = 1;            // live geometry and health
+  ThrusterSetpoints actual = 2;       // lagged thrust and held direction
+  ThrusterSetpoints previous = 3;     // last tick's setpoints: regularization, and the fallback
+  Vector3 force_n = 4;                // F_d, world, after the net-force interlocks
+  Vector3 torque_nm = 5;              // tau_d about the centre of mass, world
+  Quaternion attitude = 6;            // body to world: the body axes the torque weights act on
+  Vector3 up = 7;                     // e_up, world, unit
+  double dt_s = 8;                    // the control tick
+  uint64 mask = 9;                    // bit i: slot i masked (boot_l=0, boot_r=1, palm_l=2, palm_r=3)
+}
+
+// In AllocationResult.flags_mask and AuthorityResult.flags_mask, flag F is bit (1 << F).
+enum AllocationFlag {
+  ALLOCATION_FLAG_UNSPECIFIED = 0;
+  ALLOCATION_FLAG_TORQUE_UNATTAINED = 1;      // stage 1 missed tau_d by more than torque_tolerance_nm
+  ALLOCATION_FLAG_VERTICAL_UNATTAINED = 2;    // stage 2 missed the vertical force by more than vertical_tolerance_n
+  ALLOCATION_FLAG_HORIZONTAL_UNATTAINED = 3;  // stage 3 missed the horizontal force by more than vertical_tolerance_n
+  ALLOCATION_FLAG_CAPPED = 4;                 // a solve reached max_iterations: last completed stage returned
+  ALLOCATION_FLAG_INFEASIBLE = 5;             // the constraint set was empty: last completed stage returned
+  ALLOCATION_FLAG_INVALID_INPUT = 6;          // non-finite, non-unit or unphysical input: nothing solved; each slot
+                                              // keeps its previous setpoint where that is valid, else thrust 0 held
+  ALLOCATION_FLAG_AUTHORITY_TRUNCATED = 7;    // a target's U_s was infeasible: A_v = 0, and the targets after it
+                                              // were not solved (their intervals read 0, infeasible)
+  ALLOCATION_FLAG_AUTHORITY_FORCED = 8;       // the certificate expired before its refresh finished: solved now
+  ALLOCATION_FLAG_AUTHORITY_REFRESHED = 9;    // a refreshed certificate took over this call
+}
+
+// [abi] What the allocator did.
+message AllocationResult {
+  ThrusterSetpoints setpoints = 1;    // masked slots: thrust 0, held direction
+  Vector3 force_n = 2;                // realized force of the setpoints, world (zero with INVALID_INPUT)
+  Vector3 torque_nm = 3;              // realized torque about the centre of mass, world (zero with INVALID_INPUT)
+  uint64 flags_mask = 4;
+  uint64 stages_completed = 5;        // 0..3: the setpoints are this stage's solution (0: previous, masked zeroed)
+  uint64 iterations = 6;              // summed over the stages
+}
+
+// [abi] The seven authority LPs: no torque and the six signed body axes. Body frame as SuitState:
+// Y up, Z forward, X to the suit's left; roll is about body Z, pitch about body X, yaw about body Y.
+message AuthorityRequest {
+  Thrusters thrusters = 1;
+  Quaternion attitude = 2;            // body to world: the signed body axes
+  Vector3 up = 3;                     // e_up, world, unit
+  double moment_reserve_nm = 4;       // r
+  uint64 mask = 5;
+}
+
+// [abi] The attainable vertical force while holding one torque target.
+message VerticalInterval {
+  double lower_n = 1;                 // L_s
+  double upper_n = 2;                 // U_s
+  bool feasible = 3;                  // false: no force holds the target (both bounds 0)
+}
+
+// [abi]
+message AuthorityResult {
+  VerticalInterval zero_torque = 1;
+  VerticalInterval roll_pos = 2;
+  VerticalInterval roll_neg = 3;
+  VerticalInterval pitch_pos = 4;
+  VerticalInterval pitch_neg = 5;
+  VerticalInterval yaw_pos = 6;
+  VerticalInterval yaw_neg = 7;
+  double vertical_authority_n = 8;    // A_v = min_s U_s; 0 when any target is infeasible
+  double min_holdable_n = 9;          // max_s L_s: the reserve holds at weight W iff this <= W <= A_v
+  uint64 flags_mask = 10;             // CAPPED or INVALID_INPUT
+  uint64 iterations = 11;
+  double deadband_used_nm = 12;       // epsilon against this mask's certificate (0 for an exact solve)
+}
+
+enum Verdict {
+  VERDICT_UNSPECIFIED = 0;
+  VERDICT_PASSED = 1;    // applied as requested
+  VERDICT_LIMITED = 2;   // applied after clamping to a limit
+  VERDICT_REJECTED = 3;  // not applied (stale sequence); the previous command stays
+  VERDICT_STOPPED = 4;   // emergency stop latched: thrust off
+  VERDICT_FAILSAFE = 5;  // limiter is flying a controlled descent itself
+}
+
+// Why a command was changed. In SafetyStatus.limits_hit_mask, limit L is bit (1 << L).
+enum Limit {
+  LIMIT_UNSPECIFIED = 0;
+  LIMIT_MAX_THRUST = 1;
+  LIMIT_MIN_THRUST = 2;
+  LIMIT_SLEW = 3;
+  LIMIT_TILT = 4;
+  LIMIT_CEILING = 5;
+  LIMIT_FLOOR = 6;
+  LIMIT_DESCENT_RATE = 7;
+  LIMIT_WATCHDOG = 8;
+  LIMIT_BATTERY = 9;
+  LIMIT_TEMPERATURE = 10;
+  LIMIT_INVALID_TELEMETRY = 11;  // non-finite value or unnormalised quaternion
+  LIMIT_INVALID_COMMAND = 12;    // non-finite command
+  LIMIT_ESTOP = 13;
+  LIMIT_STALE_SEQUENCE = 14;
+  LIMIT_CLOCK = 15;              // time did not advance: output held
+  LIMIT_ATTITUDE = 16;           // body tilt or rotation rate out of the envelope
+  LIMIT_ALLOCATION = 17;         // the wrench was not fully attainable (shaping), or a solver fault (latched hold)
+  LIMIT_THRUSTER_FAULT = 18;     // a thruster is masked
+  LIMIT_MOMENT_RESERVE = 19;     // the masked suit cannot hold its weight with the moment reserve: landing now
+  LIMIT_STATE_INVALID = 20;      // the live inertia is not finite, positive definite and physical: thrust refused
+  LIMIT_GROUND_IDLE = 21;        // weight on the boots: thrust held at idle until a takeoff command
+}
+
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_NOMINAL = 1;            // following the brain's commands, within limits
+  MODE_FAILSAFE = 2;           // controlled descent; clears when the brain is heard again
+  MODE_FAILSAFE_LATCHED = 3;   // controlled descent until reset_estop
+  MODE_STOPPED = 4;            // thrust off until reset_estop
+}
+
+// The vertical boundary the braking horizon is measured against.
+enum Barrier {
+  BARRIER_UNSPECIFIED = 0;  // no horizon: thrust is off (MODE_STOPPED), so no braking is available
+  BARRIER_CEILING = 1;      // climbing toward max_altitude_m
+  BARRIER_FLOOR = 2;        // level or sinking toward min_altitude_m
+}
+
+// [abi] Suit -> everyone: what the limiter did with the last command.
+// Fields 6-8 are the limiter's braking horizon: its own prediction this tick, from the same
+// plan the ceiling and floor barriers clamp with (never recomputed outside native/). Which
+// barriers acted is limits_hit_mask's LIMIT_CEILING, LIMIT_FLOOR and LIMIT_DESCENT_RATE bits.
+message SafetyStatus {
+  Vector3 thrust_n = 1;          // thrust actually applied
+  Verdict verdict = 2;
+  uint64 limits_hit_mask = 3;    // bit (1 << Limit) for every limit that acted
+  uint64 command_sequence = 4;   // sequence of the command the output follows
+  Mode mode = 5;
+  Barrier braking_toward = 6;    // the boundary the suit travels toward; UNSPECIFIED: no horizon
+  double stopping_altitude_m = 7;  // where braking as hard as the limiter may, from now, ends: at rest
+                                   // below the ceiling, or down to touchdown speed at the floor
+  double braking_margin_m = 8;   // room from that point to the boundary; negative: the barrier must act now
+  double clamped_thrust_delta_n = 9;  // |this tick's command - applied thrust|, N; 0 with no (finite) command
+  ThrusterSetpoints applied = 10;     // the verified setpoints (masked slots: thrust 0); thrust_n is their B_F u
+  Vector3 torque_nm = 11;             // realized torque about the CoM, world (0 in POINT_MASS)
+  uint64 thruster_fault_mask = 12;    // bit i: slot i masked (boot_l=0, boot_r=1, palm_l=2, palm_r=3)
+  double vertical_authority_n = 13;   // the vertical authority the braking barrier planned with this tick
+  double authority_deadband_used_nm = 14;  // epsilon against the authority's certificate this tick (0: an exact solve)
+}
+
+// Forces the model computed for the last step, for display and analysis.
+message ForceBreakdown {
+  Vector3 lift_n = 1;
+  Vector3 drag_n = 2;
+  Vector3 thrust_n = 3;
+  Vector3 total_n = 4;
+  Vector3 torque_n_m = 5;    // about the whole-body CoM, world: thrusters plus aerodynamics
+}
+
+message Telemetry {
+  SuitState state = 1;
+  ForceBreakdown forces = 2;
+  double air_density_kgpm3 = 3;
+  AutopilotStatus autopilot = 4;
+  SafetyStatus safety = 5;
+  uint64 sim_time_ns = 6;        // monotonic simulation clock, nanoseconds (exact; state.sim_time_s is for display)
+  uint64 frame = 7;              // control tick number; a gap means this subscriber's queue dropped frames
+  IntentStatus intent = 8;       // what the pilot is flying
+}
+
+// Brain or operator -> suit. Every command passes the safety limiter first.
+message Command {
+  oneof kind {
+    ThrustCommand thrust = 1;
+    AltitudeHold altitude_hold = 2;
+    Disengage disengage = 3;
+    EmergencyStop emergency_stop = 4;
+  }
+}
+
+message AltitudeHold {
+  uint64 sequence = 1;
+  double target_altitude_m = 2;
+}
+
+message Disengage {
+  uint64 sequence = 1;
+}
+
+message EmergencyStop {
+  string reason = 1;
+}
+
+message AutopilotStatus {
+  bool engaged = 1;
+  double target_altitude_m = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Live stream (TCP, each message length-prefixed with a varint, as protobuf's
+// delimited format). The client opens with Subscribe; the suit answers with
+// StreamHello, then Telemetry at the granted rate. Brain clients may also send
+// Intents: high-level goals a pilot on the suit side flies. Every thrust the
+// pilot produces passes the safety limiter; an intent never reaches a motor.
+// ---------------------------------------------------------------------------
+
+enum StreamRole {
+  STREAM_ROLE_UNSPECIFIED = 0;
+  STREAM_ROLE_VIEWER = 1;   // reads telemetry only (Unity, HUD, logging)
+  STREAM_ROLE_BRAIN = 2;    // reads telemetry and sends intents; one brain at a time
+}
+
+message Subscribe {
+  string client_name = 1;   // for logs; never trusted for anything else
+  StreamRole role = 2;
+  double max_rate_hz = 3;   // the most frames per second wanted; the suit grants at most its configured cap
+}
+
+// Suit -> client, once, before any telemetry: what is flying, so a client can
+// refuse a suit whose limits or model it was not built for.
+message StreamHello {
+  uint32 protocol_version = 1;
+  string envelope_sha256 = 2;    // SHA-256 of the validated safety envelope values (canonical JSON)
+  string model_sha256 = 3;       // SHA-256 of the compiled physics model (MJCF text)
+  string suit_spec_sha256 = 4;   // SHA-256 of the validated suit spec values (canonical JSON)
+  uint64 physics_period_ns = 5;
+  uint64 control_period_ns = 6;
+  double rate_hz = 7;            // granted telemetry rate
+  StreamRole role = 8;           // granted role
+  uint64 queue_depth = 9;        // frames buffered for this client before the oldest is dropped
+}
+
+// Brain -> suit: a goal for the pilot. sequence strictly increases per connection.
+message Intent {
+  uint64 sequence = 1;
+  oneof kind {
+    Hover hover = 2;
+    Waypoint waypoint = 3;
+    Land land = 4;
+    Abort abort = 5;
+  }
+}
+
+message Hover {
+  double altitude_m = 1;         // hold this altitude over the current ground position
+}
+
+message Waypoint {
+  Vector3 position_m = 1;        // fly to and hold this world position (sole centre)
+}
+
+message Land {}                  // descend to the floor and idle; the limiter shapes the touchdown
+
+message Abort {
+  string reason = 1;             // the pilot goes silent: the limiter flies its own failsafe descent
+}
+
+enum IntentKind {
+  INTENT_KIND_UNSPECIFIED = 0;
+  INTENT_KIND_PARKED = 1;        // on the ground, engines idle, no intent yet
+  INTENT_KIND_HOVER = 2;
+  INTENT_KIND_WAYPOINT = 3;
+  INTENT_KIND_LAND = 4;
+  INTENT_KIND_ABORT = 5;
+  INTENT_KIND_HOLD = 6;          // holding position by the suit's own choice (e.g. the brain left)
+}
+
+message IntentStatus {
+  uint64 sequence = 1;           // the intent being flown; 0 when the suit chose it itself
+  IntentKind kind = 2;
+  Vector3 target_m = 3;          // the position being held or flown to, when there is one
+}
+
+message IntentAck {
+  uint64 sequence = 1;
+  bool accepted = 2;             // accepted: flown from the next control tick
+  string reason = 3;             // why not, when refused
+}
+
+message StreamClosed {
+  string reason = 1;             // why the suit ended this stream
+}
+
+message ServerMessage {
+  oneof kind {
+    StreamHello hello = 1;
+    Telemetry telemetry = 2;
+    IntentAck ack = 3;
+    StreamClosed closed = 4;
+  }
+}
+
+message ClientMessage {
+  oneof kind {
+    Subscribe subscribe = 1;
+    Intent intent = 2;
+  }
+}

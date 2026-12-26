@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Where /shared/suit-link.js finds the running suit stream (served by server.js) -->
+    <meta name="suit-discovery" content="/suit-stream/endpoint.json">
+    <title>Trinity Exosuit · Flight Display</title>
+    <link rel="stylesheet" href="hud.css">
+</head>
+<body>
+<div class="hud" data-hud data-link="searching">
+    <header class="bar">
+        <div class="brand">
+            <span class="mark" aria-hidden="true"></span>
+            <span class="name">Trinity Exosuit</span>
+            <span class="sub">Flight Display</span>
+        </div>
+        <div class="link" data-field="link" data-state="searching">
+            <span class="dot" aria-hidden="true"></span>
+            <span data-field="link-text">SEARCHING</span>
+        </div>
+        <dl class="meta">
+            <div><dt>Sim time</dt><dd data-field="clock">—</dd></div>
+            <div><dt>Rate</dt><dd data-field="rate">—</dd></div>
+            <div><dt>Frame</dt><dd data-field="frame">—</dd></div>
+            <div><dt>Envelope</dt><dd data-field="envelope-hash">—</dd></div>
+            <div><dt>Model</dt><dd data-field="model-hash">—</dd></div>
+        </dl>
+    </header>
+
+    <main class="deck">
+        <aside class="column">
+            <section class="card">
+                <h2>Power</h2>
+                <div class="gauge" data-gauge="battery">
+                    <div class="gauge-head"><span>Battery</span><strong data-field="battery">—</strong></div>
+                    <div class="track"><div class="fill"></div><div class="limit" hidden></div></div>
+                    <div class="caption" data-field="battery-caption">—</div>
+                </div>
+            </section>
+            <section class="card">
+                <h2>Thermal</h2>
+                <div class="gauge" data-gauge="temp">
+                    <div class="gauge-head"><span>Hottest component</span><strong data-field="temp">—</strong></div>
+                    <div class="track"><div class="fill"></div><div class="limit" hidden></div></div>
+                    <div class="caption" data-field="temp-caption">—</div>
+                </div>
+            </section>
+            <section class="card">
+                <h2>Thrust</h2>
+                <div class="gauge" data-gauge="thrust">
+                    <div class="gauge-head"><span>Applied</span><strong data-field="thrust">—</strong></div>
+                    <div class="track"><div class="fill"></div><div class="limit" hidden></div></div>
+                    <div class="caption"><span data-field="thrust-caption">—</span> · <span data-field="clamp">—</span></div>
+                </div>
+            </section>
+            <section class="card">
+                <h2>Position</h2>
+                <dl class="facts">
+                    <div><dt>x y z</dt><dd data-field="position">—</dd></div>
+                    <div><dt>Contact</dt><dd data-field="ground">—</dd></div>
+                </dl>
+            </section>
+        </aside>
+
+        <section class="display">
+            <canvas id="pfd" aria-label="Primary flight display"></canvas>
+            <div class="overlay" data-field="overlay">
+                <p class="overlay-title">No suit data</p>
+                <p class="overlay-reason" data-field="link-reason"></p>
+                <p class="overlay-hint">Start the suit with <code>.venv/bin/python scripts/serve_suit.py</code></p>
+            </div>
+        </section>
+
+        <aside class="column">
+            <section class="card">
+                <h2>Safety limiter</h2>
+                <div class="mode" data-field="mode">—</div>
+                <dl class="facts">
+                    <div><dt>Verdict</dt><dd data-field="verdict">—</dd></div>
+                </dl>
+                <div class="chips" data-field="limits"></div>
+            </section>
+            <section class="card">
+                <h2>Braking horizon</h2>
+                <dl class="facts">
+                    <div><dt>Toward</dt><dd data-field="braking-toward">—</dd></div>
+                    <div><dt>Stops at</dt><dd data-field="stopping">—</dd></div>
+                    <div><dt>Margin</dt><dd data-field="margin">—</dd></div>
+                    <div><dt>Ceiling</dt><dd data-field="ceiling">—</dd></div>
+                    <div><dt>Floor</dt><dd data-field="floor">—</dd></div>
+                </dl>
+            </section>
+        </aside>
+    </main>
+
+    <footer class="deck-foot">
+        <section class="card">
+            <h2>Intent</h2>
+            <dl class="facts">
+                <div><dt>Flying</dt><dd data-field="intent-kind">—</dd></div>
+                <div><dt>Target</dt><dd data-field="intent-target">—</dd></div>
+                <div><dt>From</dt><dd data-field="intent-source">—</dd></div>
+            </dl>
+        </section>
+        <section class="card mind">
+            <h2>Trinity mind</h2>
+            <p class="mind-status" data-field="mind-status">No brain intent received</p>
+            <p class="caption">An AI brain can fly the suit through the stream: goals only, every one through the limiter.</p>
+        </section>
+        <section class="card events">
+            <h2>Events</h2>
+            <ol data-field="events"></ol>
+        </section>
+    </footer>
+</div>
+
+<script src="/shared/suit-link.js"></script>
+<script src="js/format.js"></script>
+<script src="js/pfd.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

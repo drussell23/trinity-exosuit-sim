@@ -1,0 +1,25 @@
+{
+  "name": "trinity-exosuit-hud",
+  "version": "1.0.0",
+  "description": "Browser flight display for the simulated exosuit",
+  "main": "server.js",
+  "scripts": {
+    "serve": "node server.js",
+    "dev": "npm run serve"
+  },
+  "keywords": [
+    "exosuit",
+    "hud",
+    "simulation"
+  ],
+  "author": "Derek J. Russell",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "express": "^4.18.2",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^2.0.20"
+  }
+}

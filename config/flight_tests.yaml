@@ -1,0 +1,94 @@
+# Step 4's flight test gates (docs/specs/step4_mujoco_flight.md): every tolerance and pass bound its tests use.
+# Every value is checked by backend/flight_tests.py's load_flight_tests before a test reads it.
+
+boot_box:                  # 4a: the boot collision box follows the look's sole where it meets the floor
+  floor_band_m: 1.0e-6     # look vertices this close to the floor are the sole's contact footprint
+  tolerance_m: 1.0e-3      # the box's x and z extents match that footprint within this
+
+locked_parity:             # 4b (§5.2): MuJoCo with every hinge locked flies like step 3's native reference plant
+  # The gate's own integrator (operator, 2026-12-24): implicitfast, which the flying model keeps for its stiff
+  # servos and soft contact, steps a free body's gyroscopic term differently from the plant's explicit Euler
+  # (~2e-6 rad/s per step, measured); MuJoCo's euler is the plant's scheme exactly.
+  integrator: euler
+  seed: 4
+  one_tick:
+    samples: 1000
+    relative: 1.0e-9       # |Δ| <= relative · max(1, |the plant's value|): position, velocity, attitude, rates
+    spin_rad_s: 2.0        # sampled body rates: normal, this scale
+    cone_use: 0.95         # sampled directions lie within this share of each cone (the allocator's never leave it)
+  manoeuvre_s: 5.0
+  manoeuvre:               # closed loop through the real limiter, ideal and lagged: MuJoCo against the plant
+    position_m: 1.0e-6
+    attitude_rad: 1.0e-6
+    rate_rad_s: 1.0e-6
+  centre_of_mass_m: 1.0e-12      # subtree_com against the plant's CoM, every sampled tick
+  inertia_relative: 1.0e-9       # world inertia about the CoM against the plant's
+  torque_n_m: 1.0e-9             # Σ (p_i - c) × f_i from the actuators against the plant's
+  locked_inertia_relative: 1.0e-12   # locked composite inertia against the servoed model's at rest
+  clamp_rad: 1.0e-12             # every cone clamp the actuators make moves the target by less than this
+
+live_hover:                # 4b (§5.1): the articulated, servoed suit hovers on the LIVE path through its four thrusters
+  seconds: 5.0
+  altitude_m: 10.0
+  altitude_tolerance_m: 0.3      # the closed-loop test's PD brain still settling at 5 s
+  tilt_rad: 0.01
+
+articulation:              # 4d (§6): the suit hovers while its limbs move (telemetry.yaml pilot.poses)
+  altitude_m: 10.0
+  settle_s: 20.0                 # hover before the limbs move: past the climb from a thrust-off start
+  seconds:                       # flown from the movement's start; the tuck's ramp, then its hold
+    arm_swing: 20.0
+    arm_swing_opposed: 60.0      # long enough for the palms' opposing push to build up (step4_palm_push.md)
+    legs_tucked: 10.0
+  max_attitude_error_rad: 0.05   # the torso's whole rotation from upright, heading included
+  max_position_drift_m: 0.15     # the centre of mass, from where it was when the movement began
+  min_joint_room_rad: 0.3        # every shoulder and hip axis to its nearest stop
+  max_rest_stop_press_rad: 0.02  # knees and elbows rest at a stop (0 rad): how far thrust may press one past it
+  max_palm_push_n: 5.0           # the palms against each other, sideways: thrust that cancels out
+  max_exact_authority_share: 0.3 # lagged thrusters: ticks whose authority certificate did not serve (§4.2)
+
+thruster_out:              # 4d+ (step4_palm_push.md §4): the articulation hover loses one thruster
+  seconds: 6.0             # flown from the fault
+  max_height_lost_m: 0.6
+
+gust:                      # 4e (§7.4): a 10 m hover in side winds, lagged thrusters
+  altitude_m: 10.0
+  settle_s: 10.0           # a new pilot's hold before each gust...
+  start_within_m: 0.005    # ...which has the suit this close to the hover point
+  peak_mps: 10.0
+  rise_s: 1.0              # the 1-cosine profile; the step rises in one tick
+  hold_s: 5.0
+  high_drag_coefficient: 1.3     # flown beside the spec's nominal one
+  max_attitude_error_rad: 0.10
+  max_drift_m: 1.0         # the ground point from the hover point
+  recover_s: 5.0           # after the wind stops...
+  recovered_m: 0.05        # ...the suit is back this close
+
+nominal_flight:            # 4f, group 1 (§8): take off, hover, three waypoints with a half turn, land; ideal and lagged
+  hover_altitude_m: 10.0
+  settle_s: 40.0           # past the altitude hold's 10 s memory
+  judge_s: 5.0
+  hover_tolerance_m: 0.02
+  waypoint_s: 20.0
+  waypoint_tolerance_m: 0.05
+  heading_after_s: 3.0     # after a half-turn step...
+  heading_tolerance_rad: 0.05    # ...the suit faces this close to it
+  land_s: 25.0
+  upright_tolerance_deg: 2.0
+
+recovery:                  # 4f, group 3 (§8): the articulated suit in air against step 3's reference plant, same starts
+  altitude_m: 300.0
+  seconds: 6.0
+  # Exactly pi is a knife edge (4c), so each axis is judged worst against worst over these offsets from it: the outer two
+  # clear flight_control.yaml's antipodal_error_floor (1e-3) on both sides, so suit and plant both turn each way round.
+  start_offsets_rad: [0.0, 1.0e-6, -2.0e-3, 2.0e-3]
+  # Settled: this close to the lean the air holds the suit at, K_R^-1 tau_air, and never further again. The limbs, bent
+  # by the braking thrust, spring back and swing the torso by up to 0.017 rad of yaw (step4_lag_aware_landing.md §6.2).
+  settled_rad: 0.02
+  max_time_ratio: 1.2
+  max_height_ratio: 1.2
+  max_overshoot_rad: 0.05
+  final_lean_rad: 0.001    # at the end, the lean equals the air's equilibrium within this
+
+flips:                     # 4d+: closed_loop_test's recoveries from about pi, ideal and lagged
+  max_flip_overshoot_rad: 0.01   # native/tests/CMakeLists.txt reads this line

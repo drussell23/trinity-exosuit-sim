@@ -1,0 +1,152 @@
+# N-120's electrical system: PROPOSED, not built. The suit flies in simulation only, and nothing here
+# changes a flight: the physics reads config/suit_spec.yaml, never this file. backend/electrical loads
+# it (failed closed), mirrors the left side to the right, and checks it against the spec's skeleton and
+# the safety envelope; the viewer draws it over the moving suit (key in the visual profile's viewer
+# section) and scripts/draw_electrical.py draws its figures. docs/specs/n120_electrical.md is the design.
+#
+# Frame and naming as in suit_spec.yaml: Y-up body frame at the rest pose, origin at the soles' centre,
+# x to the suit's left, +z front; names ending _l mirror to _r. A point is given on a segment and moves
+# with it. Every load, cell and wire figure is an ASSUMPTION for a first design, named as one in the
+# design document; replacing them with measured values is the first step of a hardware build.
+status: proposed
+
+# Copper wire, per gauge (AWG): resistance at 20 C (mOhm/m), current a conductor may carry continuously
+# inside a bundled harness (A, derated from chassis-wiring tables), and mass with insulation (g/m).
+wire:
+  awg_8: {ohm_milli_per_m: 2.06, ampacity_a: 46.0, mass_g_per_m: 60.0}
+  awg_10: {ohm_milli_per_m: 3.28, ampacity_a: 33.0, mass_g_per_m: 38.0}
+  awg_12: {ohm_milli_per_m: 5.21, ampacity_a: 23.0, mass_g_per_m: 25.0}
+  awg_14: {ohm_milli_per_m: 8.28, ampacity_a: 17.0, mass_g_per_m: 16.5}
+  awg_16: {ohm_milli_per_m: 13.2, ampacity_a: 13.0, mass_g_per_m: 11.0}
+  awg_18: {ohm_milli_per_m: 20.9, ampacity_a: 10.0, mass_g_per_m: 7.5}
+  awg_20: {ohm_milli_per_m: 33.3, ampacity_a: 7.5, mass_g_per_m: 5.0}
+  awg_22: {ohm_milli_per_m: 52.9, ampacity_a: 5.0, mass_g_per_m: 3.5}
+  awg_24: {ohm_milli_per_m: 84.2, ampacity_a: 3.5, mass_g_per_m: 2.5}
+fuse_ratings_a: [1.0, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0]
+
+rules:
+  max_voltage_drop_fraction: 0.03   # at peak current and the pack's lowest voltage, out and back
+  fuse_over_peak: 1.25              # a fuse is at least this times the peak current it carries...
+  # ...and at most the wire's ampacity, so the fuse, not the wire, is what fails.
+  slack_factor: 1.5                 # service loop = factor x (route's distance from the joint axis) x joint range
+  min_loop_m: 0.02                  # every joint a cable crosses gets at least this much slack
+  termination_m: 0.05               # per cable end: connector and strain relief
+  reserve_margin: 1.25              # the low-charge reserve must cover the worst failsafe descent this many times
+  holdup_s: 300.0                   # the backup must keep the safety computer alive this long with the main bus lost
+  coil_pickup_fraction: 0.75        # the e-stop relay holds while it sees at least this share of its rail
+  min_clearance_m: 0.002            # every part's inner face stands at least this far off its segment's capsule
+  route_tolerance_m: 0.005          # a cable may dip this far into a capsule (it lies on the suit, not in the pilot)
+
+cells:
+  li_ion_21700: {nominal_v: 3.6, max_v: 4.2, min_v: 3.0, capacity_ah: 4.5, max_continuous_a: 30.0, mass_kg: 0.070}
+
+# Packs on the back plate. The main pack feeds the bus through the PDU's contactor; the backup feeds only
+# the safety rail, through an ideal-diode OR with the main bus, so a brownout never resets the limiter.
+packs:
+  - {name: main_pack, cell: li_ion_21700, series: 6, parallel: 2, segment: torso, at: [0.0, 1.20, -0.225],
+     size_m: [0.20, 0.16, 0.07], housing_kg: 0.30}
+  - {name: backup_pack, cell: li_ion_21700, series: 2, parallel: 1, segment: torso, at: [-0.11, 0.99, -0.205],
+     size_m: [0.07, 0.08, 0.05], housing_kg: 0.05}
+
+# Converters in the PDU, fed from the main bus; "safety" is the held-up rail. A node converts locally.
+rails:
+  - {name: r12, volts: 12.0, efficiency: 0.92}
+  - {name: r5, volts: 5.0, efficiency: 0.88}
+  - {name: safety, volts: 5.0, efficiency: 0.88}
+node_converter_efficiency: 0.92
+
+# kind: power, safety, compute, sensor, radio, estop, node. A load names its rail (main = the pack bus,
+# node = the node's own converter) and its nominal and peak draw in watts (peak: everything at once).
+components:
+  - {name: pdu, kind: power, segment: torso, at: [0.0, 0.99, -0.215], size_m: [0.12, 0.08, 0.06], mass_kg: 0.35,
+     loads: [{what: contactor and controller, rail: r5, nominal_w: 2.0, peak_w: 2.5}]}
+  - {name: limiter, kind: safety, segment: torso, at: [0.11, 0.99, -0.2], size_m: [0.08, 0.08, 0.04], mass_kg: 0.15,
+     loads: [{what: lockstep safety computer, rail: safety, nominal_w: 2.0, peak_w: 3.0}]}
+  - {name: brain, kind: compute, segment: torso, at: [0.0, 1.40, -0.21], size_m: [0.16, 0.10, 0.05], mass_kg: 0.45,
+     loads: [{what: flight computer (Trinity on board), rail: r12, nominal_w: 20.0, peak_w: 35.0}]}
+  - {name: radio, kind: radio, segment: torso, at: [0.0, 1.49, -0.19], size_m: [0.06, 0.04, 0.03], mass_kg: 0.08,
+     loads: [{what: link to the ground station, rail: r12, nominal_w: 2.0, peak_w: 6.0}]}
+  - {name: bms, kind: power, segment: torso, at: [0.0, 1.29, -0.215], size_m: [0.08, 0.02, 0.04], mass_kg: 0.04,
+     loads: [{what: battery management, rail: main, nominal_w: 0.5, peak_w: 0.5}]}
+  - {name: imu_a, kind: sensor, segment: torso, at: [0.04, 1.315, -0.19], size_m: [0.03, 0.03, 0.02], mass_kg: 0.02,
+     loads: [{what: inertial unit A, rail: safety, nominal_w: 0.5, peak_w: 0.5}]}
+  - {name: imu_b, kind: sensor, segment: torso, at: [-0.04, 1.315, -0.19], size_m: [0.03, 0.03, 0.02], mass_kg: 0.02,
+     loads: [{what: inertial unit B, rail: safety, nominal_w: 0.5, peak_w: 0.5}]}
+  - {name: estop_chest, kind: estop, segment: torso, at: [0.0, 1.33, 0.185], size_m: [0.04, 0.04, 0.02], mass_kg: 0.03,
+     loads: []}
+  - {name: estop_wrist_l, kind: estop, segment: forearm_l, at: [0.392, 0.91, 0.0], size_m: [0.02, 0.03, 0.03],
+     mass_kg: 0.02, loads: []}
+  - {name: node_boot_l, kind: node, segment: shin_l, at: [0.25, 0.20, -0.01], size_m: [0.02, 0.07, 0.04], mass_kg: 0.12,
+     loads: [{what: engine controller, rail: node, nominal_w: 2.0, peak_w: 2.0},
+             {what: fuel pump, rail: main, nominal_w: 35.0, peak_w: 60.0},
+             {what: fuel valve (normally closed), rail: node, nominal_w: 6.0, peak_w: 6.0},
+             {what: igniter (relight), rail: node, nominal_w: 0.0, peak_w: 40.0},
+             {what: two gimbal servos, rail: node, nominal_w: 12.0, peak_w: 80.0}]}
+  - {name: node_palm_l, kind: node, segment: forearm_l, at: [0.372, 1.00, 0.0], size_m: [0.02, 0.06, 0.035],
+     mass_kg: 0.10,
+     loads: [{what: engine controller, rail: node, nominal_w: 2.0, peak_w: 2.0},
+             {what: fuel pump, rail: main, nominal_w: 18.0, peak_w: 30.0},
+             {what: fuel valve (normally closed), rail: node, nominal_w: 6.0, peak_w: 6.0},
+             {what: igniter (relight), rail: node, nominal_w: 0.0, peak_w: 40.0},
+             {what: two gimbal servos, rail: node, nominal_w: 8.0, peak_w: 50.0}]}
+
+# Data. The brain reaches the thrusters only through the limiter: no bus joins the brain to a node.
+# A CAN bus is a chain (members in order, 120 ohm at both ends); max_length_m is for its data rate.
+buses:
+  - {name: can_brain, kind: can_fd, members: [brain, limiter, bms], data_bps: 2000000, max_length_m: 20.0}
+  - {name: can_legs, kind: can_fd, members: [limiter, node_boot_l, node_boot_r], data_bps: 5000000, max_length_m: 8.0}
+  - {name: can_arms, kind: can_fd, members: [limiter, node_palm_l, node_palm_r], data_bps: 5000000, max_length_m: 8.0}
+  - {name: spi_imu_a, kind: spi, members: [limiter, imu_a], data_bps: 8000000, max_length_m: 0.5}
+  - {name: spi_imu_b, kind: spi, members: [limiter, imu_b], data_bps: 8000000, max_length_m: 0.5}
+  - {name: eth_radio, kind: ethernet, members: [brain, radio], data_bps: 100000000, max_length_m: 2.0}
+
+# The e-stop: a hard-wired, normally closed series loop from the PDU's r12 rail through every button to the
+# coil of the relay that powers the fuel valves. Pressing any button, or a broken wire, opens the loop: the
+# valves close and the engines starve, with no software in the path. The limiter senses the loop too.
+estop:
+  members: [pdu, estop_chest, estop_wrist_l, estop_wrist_r]
+  rail: r12
+  coil_current_a: 0.15
+  awg: awg_22
+  sensed_by: limiter
+
+# Cable clips on the shell: points a cable may run through, so it goes round the pilot rather than through.
+anchors:
+  - {name: clip_back_l, segment: torso, at: [0.12, 1.42, -0.18]}
+  - {name: clip_hip_l, segment: torso, at: [0.15, 1.00, -0.16]}
+  - {name: clip_waist_l, segment: torso, at: [0.17, 1.05, -0.10]}
+  - {name: clip_side_l, segment: torso, at: [0.18, 1.12, 0.06]}
+  - {name: clip_chest_l, segment: torso, at: [0.12, 1.20, 0.15]}
+  - {name: clip_shoulder_l, segment: torso, at: [0.24, 1.47, -0.07]}
+
+# The harness. A cable runs from one component to another through the named joints, offset_m from each
+# joint centre (rest frame, left side), and through any clips named (no offset), and carries circuits.
+# A power circuit's conductors are out-and-back pairs; two pairs run in parallel to halve the drop. power feeds the cable's far end from the main
+# bus; the others name the bus or loop they carry. Short torso cables run straight.
+cables:
+  - {name: pack_feed, from: main_pack, to: pdu, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_10, conductors: 4, feeds: all}]}
+  - {name: backup_feed, from: backup_pack, to: limiter, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: holdup, awg: awg_20, conductors: 2, feeds: safety}]}
+  - {name: brain_feed, from: pdu, to: brain, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_20, conductors: 2, feeds: brain}, {kind: data, awg: awg_24, conductors: 2, bus: can_brain}]}
+  - {name: radio_link, from: brain, to: radio, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_22, conductors: 2, feeds: radio}, {kind: data, awg: awg_24, conductors: 4, bus: eth_radio}]}
+  - {name: limiter_bus, from: pdu, to: limiter, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_22, conductors: 2, feeds: limiter}, {kind: data, awg: awg_24, conductors: 2, bus: can_brain},
+                {kind: data, awg: awg_24, conductors: 2, bus: can_legs}, {kind: data, awg: awg_24, conductors: 2, bus: can_arms}]}
+  - {name: bms_link, from: pdu, to: bms, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: data, awg: awg_24, conductors: 2, bus: can_brain}]}
+  - {name: imu_a_link, from: limiter, to: imu_a, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_24, conductors: 2, feeds: imu_a}, {kind: data, awg: awg_24, conductors: 4, bus: spi_imu_a}]}
+  - {name: imu_b_link, from: limiter, to: imu_b, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_24, conductors: 2, feeds: imu_b}, {kind: data, awg: awg_24, conductors: 4, bus: spi_imu_b}]}
+  - {name: estop_chest_link, from: pdu, to: estop_chest, via: [clip_hip_l, clip_waist_l, clip_side_l, clip_chest_l], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: estop, awg: awg_22, conductors: 2, bus: estop}]}
+  - {name: leg_l, from: pdu, to: node_boot_l, via: [clip_hip_l, hip_l, knee_l], offset_m: [0.09, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_14, conductors: 2, feeds: node_boot_l}, {kind: data, awg: awg_24, conductors: 4, bus: can_legs}]}
+  - {name: arm_l, from: pdu, to: node_palm_l, via: [clip_hip_l, clip_back_l, clip_shoulder_l, shoulder_l, elbow_l], offset_m: [0.065, 0.0, 0.0],
+     circuits: [{kind: power, awg: awg_18, conductors: 2, feeds: node_palm_l}, {kind: data, awg: awg_24, conductors: 4, bus: can_arms},
+                {kind: estop, awg: awg_22, conductors: 2, bus: estop}]}
+  - {name: wrist_l, from: node_palm_l, to: estop_wrist_l, via: [], offset_m: [0.0, 0.0, 0.0],
+     circuits: [{kind: estop, awg: awg_22, conductors: 2, bus: estop}]}

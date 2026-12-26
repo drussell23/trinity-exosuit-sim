@@ -1,0 +1,25 @@
+"""testing.py -- helpers for tests that need a live suit stream (this suite and any client's)."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from typing import Any, Mapping, Sequence
+
+from .service import build_stream
+
+
+@contextlib.asynccontextmanager
+async def live_stream(spec: Mapping[str, Any], envelope: Mapping[str, float], config: Mapping[str, Any],
+                      start: Sequence[float] = (0.0, 0.0, 0.0)):
+    """A started stream on the configured host/port (use port 0 for a free one); stopped on exit."""
+    stream = build_stream(spec, envelope, config, start)
+    host, port = await stream.start()
+    try:
+        yield stream, host, port
+    finally:
+        await stream.stop()
+
+
+def run(coroutine: Any, timeout_s: float = 60.0) -> Any:
+    """Run under a deadline: a hang is a failure, never a stuck suite."""
+    return asyncio.run(asyncio.wait_for(coroutine, timeout_s))

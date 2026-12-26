@@ -1,0 +1,53 @@
+# flight_control.yaml -- the thrust allocator's settings (docs/specs/multi_thruster_flight.md §4,
+# docs/specs/step2_allocator.md). Protected (config/protected_zones.yaml): changes need the operator.
+#
+# Every key is a FlightControlConfig field of protocol/exosuit/v1/suit.proto; backend/flight_control.py
+# checks the types, and the native library's rules (native/src/envelope.cpp, the one place they live)
+# check the ranges and rule F1 before an allocator is created.
+allocation:
+  cone_facets: 12                    # F1-a: 12 leaves the palm 0.0231 of its 0.0283 rad reach; 10 fails with the margin
+  max_iterations: 128                # per solve: 12 of 5,000 random requests capped at 64, none at 80 (worst tick 156 in all)
+  regularization: 1.0e-6             # relative pull toward the previous setpoints (scaled variables, C6)
+  null_space_decay_s: 0.5            # thrust that cancels out (palm against palm) decays this fast; flips splay from 2 s
+  authority_regularization: 1.0e-5   # C5: the authority LPs read low by at most 0.027 N on N-120
+  torque_tolerance_nm: 0.5           # stage 1's torque, held by stages 2 and 3 within this
+  vertical_tolerance_n: 1.0          # stage 2's vertical force, held by stage 3 within this
+  # Roll (about body z), pitch (body x), yaw (body y). Yaw has a ninth of the inertia, so a cheap yaw error is a fast
+  # spin: at 0.5, 36 of 90 flips bought yaw torque of the wrong sign and unwound; from 1.5 to 12, none (step 4f-0).
+  torque_weights: [1.0, 1.0, 2.0]
+  slew_thrust_floor_n: 10.0          # lock 1: the lateral slew cone's apex, this far behind zero thrust: an idle nozzle can start turning
+  direction_epsilon_n: 0.5           # a force under this is zero thrust with the held direction
+  cone_reentry_margin_rad: 0.01      # lock 1 / F1: gap + margin < one tick's lateral reach, for every thruster
+  telemetry_clamp_tolerance_n: 2.0   # step 3 lock 3: a reading this far over T_max is clamped; further, a fault
+  unit_vector_tolerance: 1.0e-6      # step 3 lock 3: an axis this near unit length is renormalized; further, invalid
+  verification_tolerance: 1.0e-7     # step 3 §6: the exact check's rounding allowance, relative to T_max
+  relative_torque_tolerance: 0.1     # step 3 §12 decision 1: stages 2-3 keep >= 90 % of stage 1's torque progress
+  torque_pin_floor_nm: 1.0e-3        # the relative pin's floor: a hover pin never becomes 0 <= tau <= 0
+  relative_vertical_tolerance: 0.1   # decision 1's check: stage 3 keeps >= 90 % of stage 2's vertical progress
+  vertical_pin_floor_n: 1.0e-3       # its floor
+  # The certified authority deadband (docs/specs/step4_mujoco_flight.md §4): each fault mask's authority is a
+  # certificate, served while the levers and axes stay near its anchor, refreshed in the background before it
+  # expires. Locked by the 4c measurements (step4 §4.4, §4.7).
+  authority_deadband_torque_nm: 15.0          # rho_high, healthy: the upper LPs' reserve inflation
+  authority_deadband_faulted_torque_nm: 15.0  # rho_high, any thruster masked
+  authority_deadband_boot_axis_rad: 0.02      # delta_a of the boots (under their theta_in)
+  authority_deadband_palm_axis_rad: 0.02      # delta_a of the palms, which turn with the forearms
+  authority_deadband_low_torque_nm: 10.0      # rho_low: the lower LPs' inflation (<= both rho_high); 7 runs out in arm swings
+  authority_refresh_trigger_fraction: 0.5     # start the next certificate when a budget reaches this share...
+  authority_refresh_lead_ticks: 1.0           # ...or when its predicted life left is under the refresh's ticks plus this
+  authority_refresh_lps_per_tick: 7           # a refresh's 14 LPs, this many a tick
+  authority_max_extrap_fraction: 0.45         # an extrapolated anchor stays within this share of (rho, delta_a)
+
+# The attitude controller (docs/specs/step3_limiter_pipeline.md §5, §5a): FlightControlConfig's attitude_*
+# fields, the prefix dropped here.
+attitude:
+  natural_frequency_rad_s: 4.0       # ω_n of every axis (K = ω_n² J)
+  damping_ratio: 0.9                 # ζ (D = 2ζω_n J)
+  lean_fraction: 0.5                 # R_d leans by this share of the force's tilt (S1)
+  antipodal_trace: -0.999            # tr(R_dᵀR) under this (about 2.6° from π): e = θ along the eigen-axis
+  antipodal_error_floor: 1.0e-3      # ...signed along the skew part v while |v| is at least this, else fixed
+  log_series_angle_rad: 1.0e-4       # e = θ/sin θ v; under this angle θ/sin θ is its series (no 0/0)
+  min_principal_inertia_kgm2: 0.5    # the inertia shield: every LDLᵀ pivot at least this
+  inertia_triangle_tolerance: 1.0e-6 # tr(J)(1 + tol) I - 2 J positive definite
+  min_phase_margin_deg: 40.0         # §5a: open-loop margin behind the slowest thruster lag and one tick
+  min_damping_ratio: 0.7

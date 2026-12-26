@@ -1,0 +1,57 @@
+# The suit's live stream (backend/stream): who may connect, how often they get
+# frames, how much is buffered for them, and how intents are flown. Every value
+# is checked by backend/stream/config.py before the stream starts.
+
+stream:
+  host: 127.0.0.1            # loopback: nothing off this machine can connect unless this changes
+  port: 47610                # 0 picks a free port (tests do)
+  max_subscribers: 8
+  queue_depth: 32            # frames buffered per subscriber; beyond it the oldest is dropped
+  max_frame_bytes: 65536     # a larger incoming frame ends the connection
+  handshake_timeout_s: 2.0   # time a new client has to send Subscribe
+  stall_timeout_s: 5.0       # a client that takes no bytes for this long is disconnected
+  realtime_factor: 1.0       # simulation pace against the wall clock; 0 runs as fast as possible
+  max_rate_hz:               # per-role cap on telemetry frames per second (wall clock)
+    viewer: 60.0
+    brain: 100.0
+  brain_from_remote: false   # true lets a brain connect from another machine
+
+websocket:                   # the same stream for browsers and WebSocket clients: same hub, limits and brain seat
+  enabled: true
+  host: 127.0.0.1            # loopback, as for the TCP stream
+  port: 47611                # 0 picks a free port; the discovery file always holds the one bound
+  path: /exosuit/v1          # any other path is refused (404)
+  allowed_origins:           # browser pages that may connect; any other page is refused (403)
+    - http://localhost:8080  # the HUD dev server (frontend/web/server.js)
+    - http://127.0.0.1:8080
+  allow_missing_origin: true # native clients (Unity, scripts) send no Origin; every browser does
+  roles: [viewer]            # roles a WebSocket client may take; add brain to let one steer from here
+  ping_interval_s: 5.0       # keepalive: a peer that stops answering pings...
+  ping_timeout_s: 5.0        # ...within this long is disconnected (catches half-open sockets)
+  compression: false         # permessage-deflate: worth it off this machine, CPU for nothing on loopback
+  discovery_file: build/stream/endpoint.json   # repo-relative; where the bound address is published
+
+hud:                         # how the browser HUD (frontend/web) follows the stream; sent in the discovery file
+  reconnect_initial_s: 0.25  # first retry after the stream is lost...
+  reconnect_max_s: 8.0       # ...doubling, with full jitter, up to this
+  stale_after_periods: 10    # telemetry silent this many granted periods...
+  stale_min_s: 0.5           # ...and at least this long: shown as stale, not live (a busy page is not a lost suit)
+
+intents:
+  max_per_s: 20.0            # sustained intents a brain may send...
+  burst: 10                  # ...and how many at once; beyond that they are refused, not queued
+  max_waypoint_range_m: 200.0  # farthest waypoint from the suit's current position
+  on_brain_lost: continue    # continue: keep flying the last goal (each ends holding or idling on the ground); abort: failsafe descent
+
+pilot:                       # flies intents: position control whose thrust always passes the limiter
+  natural_frequency_rad_s: 1.0
+  damping_ratio: 1.0
+  integral_ratio: 0.1        # vertical integral pole, as a share of the natural frequency
+  tilt_fraction: 0.5         # lateral thrust tilts at most this share of the envelope's max_tilt_rad
+  turn_rate_fraction: 0.6    # the heading turns at this share of max_angular_rate_rad_s; past it the failsafe flies
+  poses:                     # limb movements flown in the articulation tests (step4 §6.2); every other hinge stays at rest
+    # Each grows from rest over ramp_in_s, starting and ending gently. With frequency_hz every joint then swings
+    # between plus and minus its target; without it, it holds the target. Sizes: operator, 2026-12-26 (step4 §4.7).
+    arm_swing: {joints: [upper_arm_l_x, upper_arm_r_x], target_rad: [0.2, 0.2], frequency_hz: 0.5, ramp_in_s: 2.0}
+    arm_swing_opposed: {joints: [upper_arm_l_x, upper_arm_r_x], target_rad: [0.2, -0.2], frequency_hz: 0.5, ramp_in_s: 2.0}
+    legs_tucked: {joints: [thigh_l_x, thigh_r_x, shin_l_x, shin_r_x], target_rad: [-0.216, -0.216, 0.36, 0.36], ramp_in_s: 2.0}

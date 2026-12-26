@@ -1,0 +1,1057 @@
+{
+  "generated_from": "protocol/exosuit/v1/suit.proto",
+  "package": "exosuit.v1",
+  "enums": {
+    "ThrusterGeometry": {
+      "THRUSTER_GEOMETRY_UNSPECIFIED": 0,
+      "THRUSTER_GEOMETRY_LIVE": 1,
+      "THRUSTER_GEOMETRY_POINT_MASS": 2
+    },
+    "AllocationFlag": {
+      "ALLOCATION_FLAG_UNSPECIFIED": 0,
+      "ALLOCATION_FLAG_TORQUE_UNATTAINED": 1,
+      "ALLOCATION_FLAG_VERTICAL_UNATTAINED": 2,
+      "ALLOCATION_FLAG_HORIZONTAL_UNATTAINED": 3,
+      "ALLOCATION_FLAG_CAPPED": 4,
+      "ALLOCATION_FLAG_INFEASIBLE": 5,
+      "ALLOCATION_FLAG_INVALID_INPUT": 6,
+      "ALLOCATION_FLAG_AUTHORITY_TRUNCATED": 7,
+      "ALLOCATION_FLAG_AUTHORITY_FORCED": 8,
+      "ALLOCATION_FLAG_AUTHORITY_REFRESHED": 9
+    },
+    "Verdict": {
+      "VERDICT_UNSPECIFIED": 0,
+      "VERDICT_PASSED": 1,
+      "VERDICT_LIMITED": 2,
+      "VERDICT_REJECTED": 3,
+      "VERDICT_STOPPED": 4,
+      "VERDICT_FAILSAFE": 5
+    },
+    "Limit": {
+      "LIMIT_UNSPECIFIED": 0,
+      "LIMIT_MAX_THRUST": 1,
+      "LIMIT_MIN_THRUST": 2,
+      "LIMIT_SLEW": 3,
+      "LIMIT_TILT": 4,
+      "LIMIT_CEILING": 5,
+      "LIMIT_FLOOR": 6,
+      "LIMIT_DESCENT_RATE": 7,
+      "LIMIT_WATCHDOG": 8,
+      "LIMIT_BATTERY": 9,
+      "LIMIT_TEMPERATURE": 10,
+      "LIMIT_INVALID_TELEMETRY": 11,
+      "LIMIT_INVALID_COMMAND": 12,
+      "LIMIT_ESTOP": 13,
+      "LIMIT_STALE_SEQUENCE": 14,
+      "LIMIT_CLOCK": 15,
+      "LIMIT_ATTITUDE": 16,
+      "LIMIT_ALLOCATION": 17,
+      "LIMIT_THRUSTER_FAULT": 18,
+      "LIMIT_MOMENT_RESERVE": 19,
+      "LIMIT_STATE_INVALID": 20,
+      "LIMIT_GROUND_IDLE": 21
+    },
+    "Mode": {
+      "MODE_UNSPECIFIED": 0,
+      "MODE_NOMINAL": 1,
+      "MODE_FAILSAFE": 2,
+      "MODE_FAILSAFE_LATCHED": 3,
+      "MODE_STOPPED": 4
+    },
+    "Barrier": {
+      "BARRIER_UNSPECIFIED": 0,
+      "BARRIER_CEILING": 1,
+      "BARRIER_FLOOR": 2
+    },
+    "StreamRole": {
+      "STREAM_ROLE_UNSPECIFIED": 0,
+      "STREAM_ROLE_VIEWER": 1,
+      "STREAM_ROLE_BRAIN": 2
+    },
+    "IntentKind": {
+      "INTENT_KIND_UNSPECIFIED": 0,
+      "INTENT_KIND_PARKED": 1,
+      "INTENT_KIND_HOVER": 2,
+      "INTENT_KIND_WAYPOINT": 3,
+      "INTENT_KIND_LAND": 4,
+      "INTENT_KIND_ABORT": 5,
+      "INTENT_KIND_HOLD": 6
+    }
+  },
+  "messages": {
+    "Vector3": {
+      "c_name": "exosuit_vector3",
+      "fields": [
+        {
+          "name": "x",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "y",
+          "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "z",
+          "number": 3,
+          "kind": "double"
+        }
+      ]
+    },
+    "Quaternion": {
+      "c_name": "exosuit_quaternion",
+      "fields": [
+        {
+          "name": "w",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "x",
+          "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "y",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "z",
+          "number": 4,
+          "kind": "double"
+        }
+      ]
+    },
+    "ThrusterState": {
+      "c_name": "exosuit_thruster_state",
+      "fields": [
+        {
+          "name": "lever_m",
+          "number": 1,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "neutral_axis",
+          "number": 2,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "cone_half_angle_rad",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "max_thrust_n",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "min_thrust_n",
+          "number": 5,
+          "kind": "double"
+        },
+        {
+          "name": "max_thrust_slew_n_per_s",
+          "number": 6,
+          "kind": "double"
+        },
+        {
+          "name": "gimbal_rate_rad_s",
+          "number": 7,
+          "kind": "double"
+        },
+        {
+          "name": "time_constant_s",
+          "number": 8,
+          "kind": "double"
+        },
+        {
+          "name": "measured_thrust_n",
+          "number": 9,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "healthy",
+          "number": 10,
+          "kind": "bool"
+        }
+      ]
+    },
+    "Inertia": {
+      "c_name": "exosuit_inertia",
+      "fields": [
+        {
+          "name": "xx",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "yy",
+          "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "zz",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "xy",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "xz",
+          "number": 5,
+          "kind": "double"
+        },
+        {
+          "name": "yz",
+          "number": 6,
+          "kind": "double"
+        }
+      ]
+    },
+    "Thrusters": {
+      "c_name": "exosuit_thrusters",
+      "fields": [
+        {
+          "name": "boot_l",
+          "number": 1,
+          "kind": "message",
+          "type": "ThrusterState"
+        },
+        {
+          "name": "boot_r",
+          "number": 2,
+          "kind": "message",
+          "type": "ThrusterState"
+        },
+        {
+          "name": "palm_l",
+          "number": 3,
+          "kind": "message",
+          "type": "ThrusterState"
+        },
+        {
+          "name": "palm_r",
+          "number": 4,
+          "kind": "message",
+          "type": "ThrusterState"
+        }
+      ]
+    },
+    "SuitState": {
+      "c_name": "exosuit_suit_state",
+      "fields": [
+        {
+          "name": "sim_time_s",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "position_m",
+          "number": 2,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "velocity_mps",
+          "number": 3,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "on_ground",
+          "number": 4,
+          "kind": "bool"
+        },
+        {
+          "name": "attitude",
+          "number": 5,
+          "kind": "message",
+          "type": "Quaternion"
+        },
+        {
+          "name": "angular_velocity_rps",
+          "number": 6,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "battery_soc",
+          "number": 7,
+          "kind": "double"
+        },
+        {
+          "name": "max_temp_c",
+          "number": 8,
+          "kind": "double"
+        },
+        {
+          "name": "thrusters",
+          "number": 9,
+          "kind": "message",
+          "type": "Thrusters"
+        },
+        {
+          "name": "inertia_kgm2",
+          "number": 11,
+          "kind": "message",
+          "type": "Inertia"
+        },
+        {
+          "name": "limb_torque_feedforward_nm",
+          "number": 12,
+          "kind": "message",
+          "type": "Vector3"
+        }
+      ]
+    },
+    "ReferencePlantParams": {
+      "c_name": "exosuit_reference_plant_params",
+      "fields": [
+        {
+          "name": "mass_kg",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "body_inertia_kgm2",
+          "number": 2,
+          "kind": "message",
+          "type": "Inertia"
+        },
+        {
+          "name": "thrusters",
+          "number": 3,
+          "kind": "message",
+          "type": "Thrusters"
+        },
+        {
+          "name": "gravity_m_s2",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "control_dt_s",
+          "number": 5,
+          "kind": "double"
+        },
+        {
+          "name": "substeps",
+          "number": 6,
+          "kind": "uint64"
+        },
+        {
+          "name": "ideal_actuators",
+          "number": 7,
+          "kind": "bool"
+        }
+      ]
+    },
+    "ThrustCommand": {
+      "c_name": "exosuit_thrust_command",
+      "fields": [
+        {
+          "name": "sequence",
+          "number": 1,
+          "kind": "uint64"
+        },
+        {
+          "name": "thrust_n",
+          "number": 2,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "heading_rad",
+          "number": 3,
+          "kind": "double"
+        }
+      ]
+    },
+    "SafetyEnvelope": {
+      "c_name": "exosuit_safety_envelope",
+      "fields": [
+        {
+          "name": "max_thrust_n",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "min_thrust_n",
+          "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "max_thrust_slew_n_per_s",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "max_tilt_rad",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "max_angular_rate_rad_s",
+          "number": 5,
+          "kind": "double"
+        },
+        {
+          "name": "min_altitude_m",
+          "number": 6,
+          "kind": "double"
+        },
+        {
+          "name": "max_altitude_m",
+          "number": 7,
+          "kind": "double"
+        },
+        {
+          "name": "max_descent_rate_m_s",
+          "number": 8,
+          "kind": "double"
+        },
+        {
+          "name": "watchdog_timeout_ms",
+          "number": 9,
+          "kind": "double"
+        },
+        {
+          "name": "min_battery_soc",
+          "number": 10,
+          "kind": "double"
+        },
+        {
+          "name": "max_temp_c",
+          "number": 11,
+          "kind": "double"
+        },
+        {
+          "name": "max_quaternion_norm_error",
+          "number": 12,
+          "kind": "double"
+        },
+        {
+          "name": "brake_authority_fraction",
+          "number": 13,
+          "kind": "double"
+        },
+        {
+          "name": "failsafe_descent_rate_m_s",
+          "number": 14,
+          "kind": "double"
+        },
+        {
+          "name": "failsafe_rate_gain_per_s",
+          "number": 15,
+          "kind": "double"
+        },
+        {
+          "name": "max_touchdown_speed_m_s",
+          "number": 16,
+          "kind": "double"
+        },
+        {
+          "name": "min_moment_reserve_nm",
+          "number": 17,
+          "kind": "double"
+        },
+        {
+          "name": "wow_max_speed_m_s",
+          "number": 21,
+          "kind": "double"
+        },
+        {
+          "name": "wow_cutback_thrust_fraction",
+          "number": 22,
+          "kind": "double"
+        },
+        {
+          "name": "wow_takeoff_thrust_fraction",
+          "number": 23,
+          "kind": "double"
+        },
+        {
+          "name": "wow_contact_gap_m",
+          "number": 24,
+          "kind": "double"
+        },
+        {
+          "name": "wow_drop_speed_m_s",
+          "number": 25,
+          "kind": "double"
+        },
+        {
+          "name": "wow_window_s",
+          "number": 26,
+          "kind": "double"
+        },
+        {
+          "name": "wow_min_contact_fraction",
+          "number": 27,
+          "kind": "double"
+        }
+      ]
+    },
+    "VehicleParams": {
+      "c_name": "exosuit_vehicle_params",
+      "fields": [
+        {
+          "name": "mass_kg",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "gravity_m_s2",
+          "number": 2,
+          "kind": "double"
+        }
+      ]
+    },
+    "ThrusterSetpoint": {
+      "c_name": "exosuit_thruster_setpoint",
+      "fields": [
+        {
+          "name": "thrust_n",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "direction",
+          "number": 2,
+          "kind": "message",
+          "type": "Vector3"
+        }
+      ]
+    },
+    "ThrusterSetpoints": {
+      "c_name": "exosuit_thruster_setpoints",
+      "fields": [
+        {
+          "name": "boot_l",
+          "number": 1,
+          "kind": "message",
+          "type": "ThrusterSetpoint"
+        },
+        {
+          "name": "boot_r",
+          "number": 2,
+          "kind": "message",
+          "type": "ThrusterSetpoint"
+        },
+        {
+          "name": "palm_l",
+          "number": 3,
+          "kind": "message",
+          "type": "ThrusterSetpoint"
+        },
+        {
+          "name": "palm_r",
+          "number": 4,
+          "kind": "message",
+          "type": "ThrusterSetpoint"
+        }
+      ]
+    },
+    "FlightControlConfig": {
+      "c_name": "exosuit_flight_control_config",
+      "fields": [
+        {
+          "name": "cone_facets",
+          "number": 1,
+          "kind": "uint64"
+        },
+        {
+          "name": "max_iterations",
+          "number": 2,
+          "kind": "uint64"
+        },
+        {
+          "name": "regularization",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "torque_tolerance_nm",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "vertical_tolerance_n",
+          "number": 5,
+          "kind": "double"
+        },
+        {
+          "name": "torque_weights",
+          "number": 6,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "attitude_natural_frequency_rad_s",
+          "number": 7,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_damping_ratio",
+          "number": 8,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_lean_fraction",
+          "number": 9,
+          "kind": "double"
+        },
+        {
+          "name": "slew_thrust_floor_n",
+          "number": 10,
+          "kind": "double"
+        },
+        {
+          "name": "direction_epsilon_n",
+          "number": 11,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_antipodal_trace",
+          "number": 12,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_antipodal_error_floor",
+          "number": 13,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_log_series_angle_rad",
+          "number": 14,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_min_principal_inertia_kgm2",
+          "number": 15,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_inertia_triangle_tolerance",
+          "number": 16,
+          "kind": "double"
+        },
+        {
+          "name": "authority_regularization",
+          "number": 17,
+          "kind": "double"
+        },
+        {
+          "name": "cone_reentry_margin_rad",
+          "number": 18,
+          "kind": "double"
+        },
+        {
+          "name": "telemetry_clamp_tolerance_n",
+          "number": 19,
+          "kind": "double"
+        },
+        {
+          "name": "unit_vector_tolerance",
+          "number": 20,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_min_phase_margin_deg",
+          "number": 21,
+          "kind": "double"
+        },
+        {
+          "name": "attitude_min_damping_ratio",
+          "number": 22,
+          "kind": "double"
+        },
+        {
+          "name": "verification_tolerance",
+          "number": 23,
+          "kind": "double"
+        },
+        {
+          "name": "relative_torque_tolerance",
+          "number": 24,
+          "kind": "double"
+        },
+        {
+          "name": "torque_pin_floor_nm",
+          "number": 25,
+          "kind": "double"
+        },
+        {
+          "name": "relative_vertical_tolerance",
+          "number": 27,
+          "kind": "double"
+        },
+        {
+          "name": "vertical_pin_floor_n",
+          "number": 28,
+          "kind": "double"
+        },
+        {
+          "name": "authority_deadband_torque_nm",
+          "number": 29,
+          "kind": "double"
+        },
+        {
+          "name": "authority_deadband_faulted_torque_nm",
+          "number": 30,
+          "kind": "double"
+        },
+        {
+          "name": "authority_deadband_boot_axis_rad",
+          "number": 31,
+          "kind": "double"
+        },
+        {
+          "name": "authority_deadband_palm_axis_rad",
+          "number": 32,
+          "kind": "double"
+        },
+        {
+          "name": "authority_deadband_low_torque_nm",
+          "number": 33,
+          "kind": "double"
+        },
+        {
+          "name": "authority_refresh_trigger_fraction",
+          "number": 34,
+          "kind": "double"
+        },
+        {
+          "name": "authority_refresh_lps_per_tick",
+          "number": 35,
+          "kind": "uint64"
+        },
+        {
+          "name": "authority_max_extrap_fraction",
+          "number": 36,
+          "kind": "double"
+        },
+        {
+          "name": "authority_refresh_lead_ticks",
+          "number": 37,
+          "kind": "double"
+        },
+        {
+          "name": "null_space_decay_s",
+          "number": 38,
+          "kind": "double"
+        }
+      ]
+    },
+    "AllocationRequest": {
+      "c_name": "exosuit_allocation_request",
+      "fields": [
+        {
+          "name": "thrusters",
+          "number": 1,
+          "kind": "message",
+          "type": "Thrusters"
+        },
+        {
+          "name": "actual",
+          "number": 2,
+          "kind": "message",
+          "type": "ThrusterSetpoints"
+        },
+        {
+          "name": "previous",
+          "number": 3,
+          "kind": "message",
+          "type": "ThrusterSetpoints"
+        },
+        {
+          "name": "force_n",
+          "number": 4,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "torque_nm",
+          "number": 5,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "attitude",
+          "number": 6,
+          "kind": "message",
+          "type": "Quaternion"
+        },
+        {
+          "name": "up",
+          "number": 7,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "dt_s",
+          "number": 8,
+          "kind": "double"
+        },
+        {
+          "name": "mask",
+          "number": 9,
+          "kind": "uint64"
+        }
+      ]
+    },
+    "AllocationResult": {
+      "c_name": "exosuit_allocation_result",
+      "fields": [
+        {
+          "name": "setpoints",
+          "number": 1,
+          "kind": "message",
+          "type": "ThrusterSetpoints"
+        },
+        {
+          "name": "force_n",
+          "number": 2,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "torque_nm",
+          "number": 3,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "flags_mask",
+          "number": 4,
+          "kind": "uint64"
+        },
+        {
+          "name": "stages_completed",
+          "number": 5,
+          "kind": "uint64"
+        },
+        {
+          "name": "iterations",
+          "number": 6,
+          "kind": "uint64"
+        }
+      ]
+    },
+    "AuthorityRequest": {
+      "c_name": "exosuit_authority_request",
+      "fields": [
+        {
+          "name": "thrusters",
+          "number": 1,
+          "kind": "message",
+          "type": "Thrusters"
+        },
+        {
+          "name": "attitude",
+          "number": 2,
+          "kind": "message",
+          "type": "Quaternion"
+        },
+        {
+          "name": "up",
+          "number": 3,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "moment_reserve_nm",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "mask",
+          "number": 5,
+          "kind": "uint64"
+        }
+      ]
+    },
+    "VerticalInterval": {
+      "c_name": "exosuit_vertical_interval",
+      "fields": [
+        {
+          "name": "lower_n",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "upper_n",
+          "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "feasible",
+          "number": 3,
+          "kind": "bool"
+        }
+      ]
+    },
+    "AuthorityResult": {
+      "c_name": "exosuit_authority_result",
+      "fields": [
+        {
+          "name": "zero_torque",
+          "number": 1,
+          "kind": "message",
+          "type": "VerticalInterval"
+        },
+        {
+          "name": "roll_pos",
+          "number": 2,
+          "kind": "message",
+          "type": "VerticalInterval"
+        },
+        {
+          "name": "roll_neg",
+          "number": 3,
+          "kind": "message",
+          "type": "VerticalInterval"
+        },
+        {
+          "name": "pitch_pos",
+          "number": 4,
+          "kind": "message",
+          "type": "VerticalInterval"
+        },
+        {
+          "name": "pitch_neg",
+          "number": 5,
+          "kind": "message",
+          "type": "VerticalInterval"
+        },
+        {
+          "name": "yaw_pos",
+          "number": 6,
+          "kind": "message",
+          "type": "VerticalInterval"
+        },
+        {
+          "name": "yaw_neg",
+          "number": 7,
+          "kind": "message",
+          "type": "VerticalInterval"
+        },
+        {
+          "name": "vertical_authority_n",
+          "number": 8,
+          "kind": "double"
+        },
+        {
+          "name": "min_holdable_n",
+          "number": 9,
+          "kind": "double"
+        },
+        {
+          "name": "flags_mask",
+          "number": 10,
+          "kind": "uint64"
+        },
+        {
+          "name": "iterations",
+          "number": 11,
+          "kind": "uint64"
+        },
+        {
+          "name": "deadband_used_nm",
+          "number": 12,
+          "kind": "double"
+        }
+      ]
+    },
+    "SafetyStatus": {
+      "c_name": "exosuit_safety_status",
+      "fields": [
+        {
+          "name": "thrust_n",
+          "number": 1,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "verdict",
+          "number": 2,
+          "kind": "enum",
+          "type": "Verdict"
+        },
+        {
+          "name": "limits_hit_mask",
+          "number": 3,
+          "kind": "uint64"
+        },
+        {
+          "name": "command_sequence",
+          "number": 4,
+          "kind": "uint64"
+        },
+        {
+          "name": "mode",
+          "number": 5,
+          "kind": "enum",
+          "type": "Mode"
+        },
+        {
+          "name": "braking_toward",
+          "number": 6,
+          "kind": "enum",
+          "type": "Barrier"
+        },
+        {
+          "name": "stopping_altitude_m",
+          "number": 7,
+          "kind": "double"
+        },
+        {
+          "name": "braking_margin_m",
+          "number": 8,
+          "kind": "double"
+        },
+        {
+          "name": "clamped_thrust_delta_n",
+          "number": 9,
+          "kind": "double"
+        },
+        {
+          "name": "applied",
+          "number": 10,
+          "kind": "message",
+          "type": "ThrusterSetpoints"
+        },
+        {
+          "name": "torque_nm",
+          "number": 11,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "thruster_fault_mask",
+          "number": 12,
+          "kind": "uint64"
+        },
+        {
+          "name": "vertical_authority_n",
+          "number": 13,
+          "kind": "double"
+        },
+        {
+          "name": "authority_deadband_used_nm",
+          "number": 14,
+          "kind": "double"
+        }
+      ]
+    }
+  }
+}

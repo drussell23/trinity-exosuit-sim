@@ -1,0 +1,374 @@
+
+º`
+exosuit/v1/suit.proto
+exosuit.v1"3
+Vector3
+x (Rx
+y (Ry
+z (Rz"D
+
+Quaternion
+w (Rw
+x (Rx
+y (Ry
+z (Rz"Ë
+ThrusterState,
+lever_m (2.exosuit.v1.Vector3RleverM6
+neutral_axis (2.exosuit.v1.Vector3RneutralAxis-
+cone_half_angle_rad (RconeHalfAngleRad 
+max_thrust_n (R
+maxThrustN 
+min_thrust_n (R
+minThrustN3
+max_thrust_slew_n_per_s (RmaxThrustSlewNPerS)
+gimbal_rate_rad_s (RgimbalRateRadS&
+time_constant_s (RtimeConstantS?
+measured_thrust_n	 (2.exosuit.v1.Vector3RmeasuredThrustN
+healthy
+ (Rhealthy"i
+Inertia
+xx (Rxx
+yy (Ryy
+zz (Rzz
+xy (Rxy
+xz (Rxz
+yz (Ryz"Ó
+	Thrusters0
+boot_l (2.exosuit.v1.ThrusterStateRbootL0
+boot_r (2.exosuit.v1.ThrusterStateRbootR0
+palm_l (2.exosuit.v1.ThrusterStateRpalmL0
+palm_r (2.exosuit.v1.ThrusterStateRpalmR"«
+	SuitState
+
+sim_time_s (RsimTimeS2
+
+position_m (2.exosuit.v1.Vector3R	positionM6
+velocity_mps (2.exosuit.v1.Vector3RvelocityMps
+	on_ground (RonGround2
+attitude (2.exosuit.v1.QuaternionRattitudeE
+angular_velocity_rps (2.exosuit.v1.Vector3RangularVelocityRps
+battery_soc (R
+batterySoc
+
+max_temp_c (RmaxTempC3
+	thrusters	 (2.exosuit.v1.ThrustersR	thrusters6
+inertia_kgm2 (2.exosuit.v1.InertiaRinertiaKgm2P
+limb_torque_feedforward_nm (2.exosuit.v1.Vector3RlimbTorqueFeedforwardNm"®
+ReferencePlantParams
+mass_kg (RmassKg?
+body_inertia_kgm2 (2.exosuit.v1.InertiaRbodyInertiaKgm23
+	thrusters (2.exosuit.v1.ThrustersR	thrusters 
+gravity_m_s2 (R
+gravityMS2 
+control_dt_s (R
+controlDtS
+substeps (Rsubsteps'
+ideal_actuators (RidealActuators"|
+ThrustCommand
+sequence (Rsequence.
+thrust_n (2.exosuit.v1.Vector3RthrustN
+heading_rad (R
+headingRad"‘	
+SafetyEnvelope 
+max_thrust_n (R
+maxThrustN 
+min_thrust_n (R
+minThrustN3
+max_thrust_slew_n_per_s (RmaxThrustSlewNPerS 
+max_tilt_rad (R
+maxTiltRad2
+max_angular_rate_rad_s (RmaxAngularRateRadS$
+min_altitude_m (RminAltitudeM$
+max_altitude_m (RmaxAltitudeM.
+max_descent_rate_m_s (RmaxDescentRateMS.
+watchdog_timeout_ms	 (RwatchdogTimeoutMs&
+min_battery_soc
+ (RminBatterySoc
+
+max_temp_c (RmaxTempC9
+max_quaternion_norm_error (RmaxQuaternionNormError8
+brake_authority_fraction (RbrakeAuthorityFraction8
+failsafe_descent_rate_m_s (RfailsafeDescentRateMS6
+failsafe_rate_gain_per_s (RfailsafeRateGainPerS4
+max_touchdown_speed_m_s (RmaxTouchdownSpeedMS1
+min_moment_reserve_nm (RminMomentReserveNm(
+wow_max_speed_m_s (RwowMaxSpeedMS=
+wow_cutback_thrust_fraction (RwowCutbackThrustFraction=
+wow_takeoff_thrust_fraction (RwowTakeoffThrustFraction)
+wow_contact_gap_m (RwowContactGapM*
+wow_drop_speed_m_s (RwowDropSpeedMS 
+wow_window_s (R
+wowWindowS7
+wow_min_contact_fraction (RwowMinContactFractionJRwow_debounce_s"J
+VehicleParams
+mass_kg (RmassKg 
+gravity_m_s2 (R
+gravityMS2"`
+ThrusterSetpoint
+thrust_n (RthrustN1
+	direction (2.exosuit.v1.Vector3R	direction"ç
+ThrusterSetpoints3
+boot_l (2.exosuit.v1.ThrusterSetpointRbootL3
+boot_r (2.exosuit.v1.ThrusterSetpointRbootR3
+palm_l (2.exosuit.v1.ThrusterSetpointRpalmL3
+palm_r (2.exosuit.v1.ThrusterSetpointRpalmR"Ö
+FlightControlConfig
+cone_facets (R
+coneFacets%
+max_iterations (RmaxIterations&
+regularization (Rregularization.
+torque_tolerance_nm (RtorqueToleranceNm0
+vertical_tolerance_n (RverticalToleranceN:
+torque_weights (2.exosuit.v1.Vector3RtorqueWeightsF
+ attitude_natural_frequency_rad_s (RattitudeNaturalFrequencyRadS4
+attitude_damping_ratio (RattitudeDampingRatio4
+attitude_lean_fraction	 (RattitudeLeanFraction-
+slew_thrust_floor_n
+ (RslewThrustFloorN.
+direction_epsilon_n (RdirectionEpsilonN8
+attitude_antipodal_trace (RattitudeAntipodalTraceC
+attitude_antipodal_error_floor (RattitudeAntipodalErrorFloor@
+attitude_log_series_angle_rad (RattitudeLogSeriesAngleRadL
+#attitude_min_principal_inertia_kgm2 (RattitudeMinPrincipalInertiaKgm2M
+#attitude_inertia_triangle_tolerance (R attitudeInertiaTriangleTolerance9
+authority_regularization (RauthorityRegularization5
+cone_reentry_margin_rad (RconeReentryMarginRad=
+telemetry_clamp_tolerance_n (RtelemetryClampToleranceN2
+unit_vector_tolerance (RunitVectorTolerance@
+attitude_min_phase_margin_deg (RattitudeMinPhaseMarginDeg;
+attitude_min_damping_ratio (RattitudeMinDampingRatio5
+verification_tolerance (RverificationTolerance:
+relative_torque_tolerance (RrelativeTorqueTolerance-
+torque_pin_floor_nm (RtorquePinFloorNm>
+relative_vertical_tolerance (RrelativeVerticalTolerance/
+vertical_pin_floor_n (RverticalPinFloorN?
+authority_deadband_torque_nm (RauthorityDeadbandTorqueNmN
+$authority_deadband_faulted_torque_nm (R authorityDeadbandFaultedTorqueNmF
+ authority_deadband_boot_axis_rad (RauthorityDeadbandBootAxisRadF
+ authority_deadband_palm_axis_rad  (RauthorityDeadbandPalmAxisRadF
+ authority_deadband_low_torque_nm! (RauthorityDeadbandLowTorqueNmK
+"authority_refresh_trigger_fraction" (RauthorityRefreshTriggerFractionB
+authority_refresh_lps_per_tick# (RauthorityRefreshLpsPerTickA
+authority_max_extrap_fraction$ (RauthorityMaxExtrapFraction?
+authority_refresh_lead_ticks% (RauthorityRefreshLeadTicks+
+null_space_decay_s& (RnullSpaceDecaySJRauthority_cache_geom_tol"š
+AllocationRequest3
+	thrusters (2.exosuit.v1.ThrustersR	thrusters5
+actual (2.exosuit.v1.ThrusterSetpointsRactual9
+previous (2.exosuit.v1.ThrusterSetpointsRprevious,
+force_n (2.exosuit.v1.Vector3RforceN0
+	torque_nm (2.exosuit.v1.Vector3RtorqueNm2
+attitude (2.exosuit.v1.QuaternionRattitude#
+up (2.exosuit.v1.Vector3Rup
+dt_s (RdtS
+mask	 (Rmask"™
+AllocationResult;
+	setpoints (2.exosuit.v1.ThrusterSetpointsR	setpoints,
+force_n (2.exosuit.v1.Vector3RforceN0
+	torque_nm (2.exosuit.v1.Vector3RtorqueNm
+
+flags_mask (R	flagsMask)
+stages_completed (RstagesCompleted
+
+iterations (R
+iterations"à
+AuthorityRequest3
+	thrusters (2.exosuit.v1.ThrustersR	thrusters2
+attitude (2.exosuit.v1.QuaternionRattitude#
+up (2.exosuit.v1.Vector3Rup*
+moment_reserve_nm (RmomentReserveNm
+mask (Rmask"`
+VerticalInterval
+lower_n (RlowerN
+upper_n (RupperN
+feasible (Rfeasible"ç
+AuthorityResult=
+zero_torque (2.exosuit.v1.VerticalIntervalR
+zeroTorque7
+roll_pos (2.exosuit.v1.VerticalIntervalRrollPos7
+roll_neg (2.exosuit.v1.VerticalIntervalRrollNeg9
+	pitch_pos (2.exosuit.v1.VerticalIntervalRpitchPos9
+	pitch_neg (2.exosuit.v1.VerticalIntervalRpitchNeg5
+yaw_pos (2.exosuit.v1.VerticalIntervalRyawPos5
+yaw_neg (2.exosuit.v1.VerticalIntervalRyawNeg0
+vertical_authority_n (RverticalAuthorityN$
+min_holdable_n	 (RminHoldableN
+
+flags_mask
+ (R	flagsMask
+
+iterations (R
+iterations(
+deadband_used_nm (RdeadbandUsedNm"»
+SafetyStatus.
+thrust_n (2.exosuit.v1.Vector3RthrustN-
+verdict (2.exosuit.v1.VerdictRverdict&
+limits_hit_mask (RlimitsHitMask)
+command_sequence (RcommandSequence$
+mode (2.exosuit.v1.ModeRmode:
+braking_toward (2.exosuit.v1.BarrierRbrakingToward.
+stopping_altitude_m (RstoppingAltitudeM(
+braking_margin_m (RbrakingMarginM3
+clamped_thrust_delta_n	 (RclampedThrustDeltaN7
+applied
+ (2.exosuit.v1.ThrusterSetpointsRapplied0
+	torque_nm (2.exosuit.v1.Vector3RtorqueNm.
+thruster_fault_mask (RthrusterFaultMask0
+vertical_authority_n (RverticalAuthorityN;
+authority_deadband_used_nm (RauthorityDeadbandUsedNm"ù
+ForceBreakdown*
+lift_n (2.exosuit.v1.Vector3RliftN*
+drag_n (2.exosuit.v1.Vector3RdragN.
+thrust_n (2.exosuit.v1.Vector3RthrustN,
+total_n (2.exosuit.v1.Vector3RtotalN1
+
+torque_n_m (2.exosuit.v1.Vector3RtorqueNM"í
+	Telemetry+
+state (2.exosuit.v1.SuitStateRstate2
+forces (2.exosuit.v1.ForceBreakdownRforces*
+air_density_kgpm3 (RairDensityKgpm39
+	autopilot (2.exosuit.v1.AutopilotStatusR	autopilot0
+safety (2.exosuit.v1.SafetyStatusRsafety
+sim_time_ns (R	simTimeNs
+frame (Rframe0
+intent (2.exosuit.v1.IntentStatusRintent"‚
+Command3
+thrust (2.exosuit.v1.ThrustCommandH Rthrust?
+altitude_hold (2.exosuit.v1.AltitudeHoldH RaltitudeHold5
+	disengage (2.exosuit.v1.DisengageH R	disengageB
+emergency_stop (2.exosuit.v1.EmergencyStopH RemergencyStopB
+kind"V
+AltitudeHold
+sequence (Rsequence*
+target_altitude_m (RtargetAltitudeM"'
+	Disengage
+sequence (Rsequence"'
+EmergencyStop
+reason (	Rreason"W
+AutopilotStatus
+engaged (Rengaged*
+target_altitude_m (RtargetAltitudeM"x
+	Subscribe
+client_name (	R
+clientName*
+role (2.exosuit.v1.StreamRoleRrole
+max_rate_hz (R	maxRateHz"ì
+StreamHello)
+protocol_version (RprotocolVersion'
+envelope_sha256 (	RenvelopeSha256!
+model_sha256 (	RmodelSha256(
+suit_spec_sha256 (	RsuitSpecSha256*
+physics_period_ns (RphysicsPeriodNs*
+control_period_ns (RcontrolPeriodNs
+rate_hz (RrateHz*
+role (2.exosuit.v1.StreamRoleRrole
+queue_depth	 (R
+queueDepth"Þ
+Intent
+sequence (Rsequence)
+hover (2.exosuit.v1.HoverH Rhover2
+waypoint (2.exosuit.v1.WaypointH Rwaypoint&
+land (2.exosuit.v1.LandH Rland)
+abort (2.exosuit.v1.AbortH RabortB
+kind"&
+Hover
+
+altitude_m (R	altitudeM">
+Waypoint2
+
+position_m (2.exosuit.v1.Vector3R	positionM"
+Land"
+Abort
+reason (	Rreason"†
+IntentStatus
+sequence (Rsequence*
+kind (2.exosuit.v1.IntentKindRkind.
+target_m (2.exosuit.v1.Vector3RtargetM"[
+	IntentAck
+sequence (Rsequence
+accepted (Raccepted
+reason (	Rreason"&
+StreamClosed
+reason (	Rreason"Þ
+ServerMessage/
+hello (2.exosuit.v1.StreamHelloH Rhello5
+	telemetry (2.exosuit.v1.TelemetryH R	telemetry)
+ack (2.exosuit.v1.IntentAckH Rack2
+closed (2.exosuit.v1.StreamClosedH RclosedB
+kind"|
+ClientMessage5
+	subscribe (2.exosuit.v1.SubscribeH R	subscribe,
+intent (2.exosuit.v1.IntentH RintentB
+kind*s
+ThrusterGeometry!
+THRUSTER_GEOMETRY_UNSPECIFIED 
+THRUSTER_GEOMETRY_LIVE 
+THRUSTER_GEOMETRY_POINT_MASS*ƒ
+AllocationFlag
+ALLOCATION_FLAG_UNSPECIFIED %
+!ALLOCATION_FLAG_TORQUE_UNATTAINED'
+#ALLOCATION_FLAG_VERTICAL_UNATTAINED)
+%ALLOCATION_FLAG_HORIZONTAL_UNATTAINED
+ALLOCATION_FLAG_CAPPED
+ALLOCATION_FLAG_INFEASIBLE!
+ALLOCATION_FLAG_INVALID_INPUT'
+#ALLOCATION_FLAG_AUTHORITY_TRUNCATED$
+ ALLOCATION_FLAG_AUTHORITY_FORCED'
+#ALLOCATION_FLAG_AUTHORITY_REFRESHED	*Œ
+Verdict
+VERDICT_UNSPECIFIED 
+VERDICT_PASSED
+VERDICT_LIMITED
+VERDICT_REJECTED
+VERDICT_STOPPED
+VERDICT_FAILSAFE*æ
+Limit
+LIMIT_UNSPECIFIED 
+LIMIT_MAX_THRUST
+LIMIT_MIN_THRUST
+
+LIMIT_SLEW
+
+LIMIT_TILT
+LIMIT_CEILING
+LIMIT_FLOOR
+LIMIT_DESCENT_RATE
+LIMIT_WATCHDOG
+LIMIT_BATTERY	
+LIMIT_TEMPERATURE
+
+LIMIT_INVALID_TELEMETRY
+LIMIT_INVALID_COMMAND
+LIMIT_ESTOP
+LIMIT_STALE_SEQUENCE
+LIMIT_CLOCK
+LIMIT_ATTITUDE
+LIMIT_ALLOCATION
+LIMIT_THRUSTER_FAULT
+LIMIT_MOMENT_RESERVE
+LIMIT_STATE_INVALID
+LIMIT_GROUND_IDLE*n
+Mode
+MODE_UNSPECIFIED 
+MODE_NOMINAL
+MODE_FAILSAFE
+MODE_FAILSAFE_LATCHED
+MODE_STOPPED*J
+Barrier
+BARRIER_UNSPECIFIED 
+BARRIER_CEILING
+BARRIER_FLOOR*X
+
+StreamRole
+STREAM_ROLE_UNSPECIFIED 
+STREAM_ROLE_VIEWER
+STREAM_ROLE_BRAIN*µ
+
+IntentKind
+INTENT_KIND_UNSPECIFIED 
+INTENT_KIND_PARKED
+INTENT_KIND_HOVER
+INTENT_KIND_WAYPOINT
+INTENT_KIND_LAND
+INTENT_KIND_ABORT
+INTENT_KIND_HOLDbproto3

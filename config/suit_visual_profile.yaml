@@ -1,0 +1,969 @@
+# The Trinity Exosuit's look: an original two-layer design, as data.
+#
+# Layer 1 is a matte carbon-weave undersuit: lofted body chains through
+# anatomical sections. Layer 2 is satin-black titanium armour: plates floating a
+# gap off that body, thinning to razor edges. Hairline seams glow cool white in
+# the gaps beside thin amber-gold accents; a recessed, stepped Delta with a cyan
+# core sits at the sternum.
+#
+# Lengths are metres for a suit nominal_height_m tall; the builder scales them to
+# config/suit_spec.yaml's body.height_m. Z is up, the suit faces -Y, the origin
+# is the centre of the soles (as in the physics model). Right-side parts are
+# stated once (the suit's right is -X) and mirrored when `mirror` is true.
+# Angles around a chain: 0 front, +90 the suit's right (outer side of the right
+# limbs), 180 back. A section row is [z, half_width, front, back, cx, cy, n]:
+# front/back depths make muscle (pecs, glutes, quads, calves); n squares it.
+# Checked by backend/visual_profile.py before Blender runs.
+
+nominal_height_m: 1.8
+
+geometry:
+  station_spacing_m: 0.010     # rings along each body chain
+  loft_tolerance_m: 0.0005     # and halved between two where the profile stands further than this off their chord
+  body_facets: 48              # around each undersuit ring
+  plate_row_spacing_m: 0.008   # samples down an armour plate
+  plate_column_spacing_m: 0.006
+  plate_edge_m: 0.0            # plates keep full thickness to their border: a flat face up to the edge
+  plate_edge_ratio: 1.0        # (no ramp; the edge is the bevel's chamfer, not a slope across a sample row)
+  bevel_m: 0.003               # the chamfer on every hard edge: machined armour, catching a line of light
+  bevel_segments: 3
+  bevel_shape: 0.6             # 0.5 a round fillet, toward 1 a flatter chamfer
+  # Edges shorter than this collapse (merge by distance, last before the normals; decal ink as it is cut): the
+  # bevel's corners and the font's coincident outline points left 6,401 faces under 0.001 mm2, and the font's
+  # corner facets 0.02-0.05 mm across, each its own sub-texel UV island with no texel of its part within
+  # floaters.hole_fill_px (the build refused 81 such holes). 0.05 mm is an eighth of the ink's texel
+  # (export.uv_texel_weights.floor) and far under any modelled detail (bevels are millimetres, ink 0.3 mm thick).
+  weld_m: 0.00005
+  # The Unity export's faces standing less than this over their longest edge are mended (blender_mend: the edge
+  # split under the corner, the two merged): half the finest texel (the ink's 0.40 mm floor), too thin to hold a
+  # texel of its own: bevel corner strips 100 mm x 0.09 mm (brow_plate), 21 mm x 0.17 mm (belt_front_l). Strips
+  # over it still taper past texel centres: floaters.hole_fill_m fills those.
+  mend_m: 0.0002
+  bevel_share: 0.12            # a small part's chamfer is at most this share of its smallest size
+  small_part_m: 0.012          # a piece whose LARGEST size is under this (a fastener: hex_bolt 10 mm, small_bolt 6.6, tick 7.2)
+  small_part_bevel_segments: 1 # gets one segment: its fillets are millimetres long. Thin plates are long and keep bevel_segments
+  weighted_normals: true       # large faces shade flat, chamfers take the gradient (hard-surface shading)
+  smooth_angle_deg: 24.0
+  plate_outline_n: 10.0        # every plate's outline: a superellipse this square (filleted corners) unless it says otherwise
+  polygon_plate:               # traced plates (polygon_plates, assets/exosuit/polygon_plate.py); a plate's spacing may override the three spacings
+    interior_spacing_m: 0.012  # grid across an open face: lean where it is flat
+    boundary_spacing_m: 0.005  # along the outline: the finest step, where the body curves fast under it
+    max_chord_error_m: 0.0002  # an outline piece is split while its middle sags more than this off its chord on the body
+    max_straight_step_m: 0.015 #   and while it is longer than this: a long straight armour edge stays lean
+    groove_spacing_m: 0.003    # along a groove's centre line and shoulders
+    edge_m: 0.006              # the rolled edge: thickness rises from edge_ratio to full over this from the border
+    edge_ratio: 0.55
+    crown_reach_m: 0.025       # the dome rises over this from the border, then stays flat (quintic ease: no ridge)
+    min_wall_ratio: 0.3        # a groove never cuts the face nearer its underside than this share of thickness
+    max_offset_to_radius: 0.8  # over a hollow, no offset beyond this share of its radius (no fold)
+    max_span_deg: 300.0        # a contour wider than this round its chain is refused
+    conform_passes: 12         # constraint-splitting rounds before a mesh that will not conform is refused
+    lift_passes: 3             # rounds lifting a plate until no flat underside triangle comes nearer the body than its standoff
+    max_surface_gap_m: 0.018   # an underside further than this off what it sits on (body, or rests_on plate) hovers: refused
+    undercut_reach_m: 0.012    # an undercut plate (undercut_m: rim that much higher than its seat) comes down to its seat over this
+    sliver_area_ratio: 0.01    # triangles under this share of boundary_spacing^2 are flat hull slivers, dropped
+    ring_first_m: 0.0010       # inset rings follow the outline across the rolled edge and the crown's rise: the first this deep,
+    ring_growth: 1.4           #   each step this times the last (fine where the edge rolls, coarse where the dome levels)
+    # A plate with `tangent` is charted on a plane touching its chain (dome_chart.py), not round it: the helmet's
+    # crown, where (theta, z) pinch to a point. Its casts run reach_m along the plane's normal, sampled every
+    # march_step_m and narrowed by bisect halvings; normals and hollows come from casts stencil_m apart; a plate
+    # under which the surface turns past max_tilt_deg from its plane is refused (split it).
+    tangent: {table_step_m: 0.0005, reach_m: 0.4, march_step_m: 0.001, bisect: 30, stencil_m: 0.002, max_tilt_deg: 70.0}
+
+chains:
+  - name: torso
+    material: undersuit
+    sections:
+      - [0.840, 0.080, 0.070, 0.082, 0.000, 0.004, 2.3]
+      - [0.900, 0.148, 0.090, 0.118, 0.000, 0.004, 2.5, [[-0.030, 0.000]]]   # hips and glutes: weight to the back
+      - [0.970, 0.152, 0.092, 0.110, 0.000, 0.002, 2.6]
+      - [1.090, 0.131, 0.142, 0.110, 0.000, 0.000, 2.7]   # waist: the V's point (panel_map_v1 front: 1.090)
+      - [1.150, 0.134, 0.143, 0.116, 0.000, 0.000, 2.7]
+      - [1.240, 0.153, 0.152, 0.126, 0.000, 0.000, 2.8, [[0.000, 0.000], [-0.030, 0.000]]]   # lats flare: wide, not deep
+      - [1.320, 0.180, 0.156, 0.128, 0.000, 0.000, 2.8, [[0.020, 0.000], [0.000, 0.000], [0.000, 0.000], [0.025, 0.000]]]   # pectorals: two masses either side of the sternum
+      - [1.400, 0.176, 0.122, 0.114, 0.000, 0.002, 2.8]
+      - [1.450, 0.160, 0.104, 0.108, 0.000, 0.004, 2.6]   # upper chest into the traps
+      - [1.490, 0.116, 0.072, 0.086, 0.000, 0.006, 2.4]
+      - [1.520, 0.064, 0.056, 0.064, 0.000, 0.008, 2.2]
+    segments: [{segment: torso, from: pelvis, to: neck_base}]
+    joints: {pelvis: 0.840, hips: 0.950, neck_base: 1.520}
+  - name: neck
+    material: undersuit
+    sections:
+      - [1.490, 0.068, 0.064, 0.068, 0.0, 0.008, 2.2]   # panel_map_v1 front: the neck's base at 1.490
+      - [1.590, 0.060, 0.058, 0.062, 0.0, 0.008, 2.2]
+    segments: [{segment: torso, from: base, to: top}]
+    joints: {base: 1.490, top: 1.590}
+  - name: helmet
+    material: armor
+    facets: 40                  # a smooth dome: the angular planes are the plates mounted on it
+    sections:                   # helmet_ortho_v1, every 2 cm of its 25.5 cm: width from the front view, depth from the side
+      - [1.538, 0.026, 0.092, 0.008, 0.0, 0.000, 2.4]   # chin: solid behind the chin plates
+      - [1.560, 0.050, 0.100, 0.040, 0.0, 0.000, 2.6]   # jaw: the chin sweeps forward
+      - [1.580, 0.068, 0.104, 0.062, 0.0, 0.000, 2.6]
+      - [1.599, 0.082, 0.110, 0.086, 0.0, 0.000, 2.6]
+      - [1.618, 0.088, 0.112, 0.094, 0.0, 0.000, 2.6]
+      - [1.638, 0.094, 0.114, 0.101, 0.0, 0.000, 2.6]
+      - [1.658, 0.096, 0.120, 0.108, 0.0, 0.000, 2.6]   # temple line: widest
+      - [1.677, 0.096, 0.122, 0.112, 0.0, 0.000, 2.6]
+      - [1.697, 0.094, 0.119, 0.116, 0.0, 0.000, 2.5]
+      - [1.716, 0.091, 0.112, 0.114, 0.0, 0.000, 2.4]
+      - [1.736, 0.085, 0.101, 0.104, 0.0, 0.000, 2.3]
+      - [1.756, 0.075, 0.083, 0.091, 0.0, 0.000, 2.2]
+      - [1.775, 0.055, 0.054, 0.067, 0.0, 0.000, 2.1]
+      - [1.786, 0.034, 0.030, 0.044, 0.0, 0.000, 2.0]
+      - [1.791, 0.012, 0.010, 0.016, 0.0, 0.000, 2.0]   # closes the dome
+    segments: [{segment: head, from: chin, to: crown}]
+    joints: {chin: 1.538, brow: 1.700, crown: 1.791}
+  - name: leg
+    material: undersuit
+    mirror: true
+    sections:                   # cx walks outward down the leg: the stance of panel_map_v1
+      - [0.070, 0.055, 0.044, 0.044, -0.180, 0.004, 2.3, [[0.000, 0.011]]]   # ankle
+      - [0.150, 0.050, 0.044, 0.044, -0.176, 0.004, 2.3, [[0.000, 0.003]]]   # Achilles tuck above the boot
+      - [0.250, 0.060, 0.061, 0.055, -0.170, 0.008, 2.4, [[-0.050, -0.029], [0.040, 0.000], [-0.035, 0.000]]]   # calf belly: posterior, inner head fuller
+      - [0.330, 0.068, 0.065, 0.071, -0.166, 0.008, 2.4, [[-0.060, -0.033], [0.040, 0.000], [-0.035, 0.000]]]   # high gastrocnemius
+      - [0.420, 0.073, 0.070, 0.067, -0.160, 0.003, 2.4, [[-0.020, -0.026], [0.020, 0.000], [-0.020, 0.000]]]
+      - [0.505, 0.069, 0.069, 0.052, -0.150, 0.000, 2.4, [[0.000, -0.042]]]   # knee
+      - [0.570, 0.070, 0.083, 0.072, -0.145, 0.000, 2.5, [[0.000, -0.063]]]   # teardrop above the knee
+      - [0.670, 0.085, 0.103, 0.097, -0.138, -0.006, 2.5, [[0.020, -0.039], [0.000, 0.000], [0.000, 0.015]]]   # quads: vastus lateralis out, sweeping forward
+      - [0.770, 0.095, 0.102, 0.109, -0.133, -0.008, 2.5, [[0.000, -0.066], [0.020, 0.000]]]   # hamstring sweep
+      - [0.860, 0.095, 0.092, 0.114, -0.128, 0.004, 2.5, [[0.000, -0.112]]]
+      - [0.940, 0.084, 0.080, 0.092, -0.122, 0.006, 2.5]
+    segments:
+      - {segment: shin_r, from: ankle, to: knee}
+      - {segment: thigh_r, from: knee, to: hip}
+    joints: {sole: 0.0, ankle: 0.070, knee: 0.505, hip: 0.940}
+  - name: arm
+    material: undersuit
+    mirror: true
+    origin: [-0.212, 0.0, 1.430]     # shoulder joint
+    pose_deg: 12.0                   # A-pose: arms swung out from the lats
+    sections:                         # z is along the arm, down from the shoulder
+      - [0.030, 0.058, 0.058, 0.058, 0.000, 0.000, 2.3]
+      - [-0.040, 0.064, 0.062, 0.062, 0.000, 0.000, 2.3, [[0.000, 0.030]]]   # deltoid: rounded cap, fuller outside
+      - [-0.075, 0.060, 0.059, 0.058, 0.000, 0.000, 2.3]   # deltoid into the arm
+      - [-0.110, 0.054, 0.056, 0.054, 0.000, 0.000, 2.3]
+      - [-0.165, 0.052, 0.062, 0.056, 0.000, -0.003, 2.3, [[0.020, 0.000], [0.040, 0.000]]]   # biceps front, triceps back: deep, not wide
+      - [-0.240, 0.046, 0.050, 0.048, 0.000, 0.000, 2.3]
+      - [-0.290, 0.040, 0.042, 0.044, 0.000, 0.000, 2.3]   # elbow
+      - [-0.345, 0.058, 0.052, 0.051, 0.000, -0.002, 2.4, [[0.015, 0.025]]]   # forearm belly: brachioradialis up and out
+      - [-0.430, 0.047, 0.046, 0.044, 0.000, 0.000, 2.4]
+      - [-0.525, 0.031, 0.030, 0.028, 0.000, 0.000, 2.3]   # wrist
+    segments:
+      - {segment: upper_arm_r, from: shoulder, to: elbow}
+      - {segment: forearm_r, from: elbow, to: wrist}
+    joints: {shoulder: 0.030, elbow: -0.290, wrist: -0.525, fingertips: -0.725}
+
+# Layer 2: [z from, z to] and [angle from, angle to] over a chain's surface. Shape controls:
+# deg_top: the angle span at the top edge (tapers, trapezoids); chevron: metres the plate
+# rises per 90 deg away from its centre line (V shapes); skew: metres it rises per 90 deg
+# across it, toward its second angle (slants; mirrored pairs make a V across the body);
+# crown: metres its middle domes further off the body than its border (formed, not flat-cut);
+# outline_n: its own outline superellipse (2 an oval), instead of geometry.plate_outline_n.
+plates:
+  # Laid out from docs/reference/panel_map_v1 (front and back) and back_torso_v1, helmet_v1, joints_v1.
+  # Front torso: two angular chest plates either side of the Delta, a lower-chest band, three rows
+  # of ab plates flanking the light spine, rib and flank plates, a high tactical belt, a large codpiece.
+  # Block 4D: the trapezius plates and shoulder straps meet the helmet at the head's compound corners (chin down,
+  # tilted and turned at once): their tops are cut clear the same way, the trapezius keeping at least half its height,
+  # the strap at least 10 mm above its foot (1.480).
+  - {name: trapezius, chain: torso, segment: torso, z: [1.446, 1.505], deg: [22, 67], gap: 0.010, thickness: 0.014, crown: 0.0008, material: armor, mirror: true, facets: 2,
+     collar: {bone: head, collar_clearance_m: 0.004, gorget_min_height_m: 1.476, sample_m: 0.002, rim_step_deg: 1.0, smooth_deg: 8.0}}
+  # the strap's foot stops where the arm and pauldron cap begin: below z 1.48 it was buried in them
+  - {name: shoulder_strap, chain: torso, segment: torso, z: [1.480, 1.512], deg: [70, 110], gap: 0.012, thickness: 0.014, crown: 0.0008, material: gunmetal, mirror: true, facets: 1,
+     collar: {bone: head, collar_clearance_m: 0.004, gorget_min_height_m: 1.490, sample_m: 0.002, rim_step_deg: 1.0, smooth_deg: 8.0}}
+  # (no hip_guard: laid on the torso's hip it sat inside the thigh, which stands 6 cm out past the hip there,
+  #  and showed only as a sliver through the fabric; thigh_flank, the hip disc and the belt pouch cover the hip)
+  # Block 4D: the gorget's top is cut clear of the helmet turning through the head's pose box (collar.py), the
+  # clearance under every swept point; it is refused rather than cut below gorget_min_height_m, the neck's base
+  # (operator 2026-12-21: the collar stays whole above it).
+  - {name: gorget, chain: neck, segment: torso, z: [1.485, 1.530], deg: [-180, 180], gap: 0.008, thickness: 0.012, crown: 0.0008, material: armor,
+     collar: {bone: head, collar_clearance_m: 0.004, gorget_min_height_m: 1.490, sample_m: 0.002, rim_step_deg: 1.0, smooth_deg: 8.0}}
+  # Neck seal (helmet_ortho_v1 back view): segmented gunmetal rings between the collar and the helmet. Both lie
+  # above the chin joint, inside the helmet's opening: they turn with the head.
+  - {name: neck_ring_low, chain: neck, segment: head, z: [1.554, 1.566], deg: [-180, 180], gap: 0.004, thickness: 0.008, material: gunmetal, facets: 12}
+  - {name: neck_ring_high, chain: neck, segment: head, z: [1.570, 1.582], deg: [-180, 180], gap: 0.003, thickness: 0.007, material: gunmetal, facets: 12}
+  # Legs (panel_map_v1, joints_v1): a big front thigh plate and outer flank, a knee cop between gold
+  # bands with pivot discs either side (pieces), a shin plate narrowing to the ankle, the calf.
+  - {name: shin_plate, chain: leg, segment: shin_r, z: [0.182, 0.452], deg: [-56, 56], deg_top: [-62, 62], gap: 0.004, thickness: 0.012, crown: 0.006, outline_n: 12.0, edge_m: 0.016, edge_ratio: 0.6, material: armor, mirror: true, facets: 3, facet_softness: 0.55}
+  - {name: shin_flank, chain: leg, segment: shin_r, z: [0.200, 0.440], deg: [64, 120], gap: 0.004, thickness: 0.010, crown: 0.0008, edge_m: 0.016, edge_ratio: 0.6, material: armor, mirror: true, facets: 2}
+  # Arms (joints_v1): a biceps plate, the elbow cop beside a pivot disc (piece), a full vambrace, a gunmetal
+  # wrist cuff. The shoulder's shells are traced (polygon_plates shoulder_*); their fabric skirt is the flange.
+  - {name: pauldron_flange, chain: arm, segment: upper_arm_r, z: [-0.168, -0.146], deg: [-20, 200], gap: 0.002, thickness: 0.008, material: undersuit, mirror: true}
+  - {name: biceps_plate, chain: arm, segment: upper_arm_r, z: [-0.222, -0.140], deg: [-60, 60], gap: 0.004, thickness: 0.010, crown: 0.0012, edge_m: 0.016, edge_ratio: 0.6, material: armor, mirror: true, facets: 2}
+  - {name: triceps_plate, chain: arm, segment: upper_arm_r, z: [-0.255, -0.150], deg: [120, 240], gap: 0.004, thickness: 0.010, crown: 0.0008, edge_m: 0.016, edge_ratio: 0.6, material: armor, mirror: true, facets: 2}
+  - {name: elbow_cop, outline_n: 3.0, chain: arm, segment: upper_arm_r, z: [-0.320, -0.258], deg: [140, 220], chevron: -0.016, gap: 0.004, thickness: 0.010, crown: 0.0012, material: armor, mirror: true, facets: 2}
+  - {name: vambrace, chain: arm, segment: forearm_r, z: [-0.488, -0.360], deg: [-80, 260], deg_top: [-86, 266], gap: 0.004, thickness: 0.010, crown: 0.0016, outline_n: 12.0, edge_m: 0.016, edge_ratio: 0.6, material: armor, mirror: true, facets: 7}
+  - {name: wrist_cuff, chain: arm, segment: forearm_r, z: [-0.524, -0.488], deg: [-180, 180], gap: 0.004, thickness: 0.012, material: gunmetal, mirror: true, facets: 8}
+  - {name: vambrace_accent, chain: arm, segment: forearm_r, z: [-0.430, -0.374], deg: [-94, -91], gap: 0.0, rests_on: vambrace, thickness: 0.002, material: accent, mirror: true}
+
+# Panels: plates drawn on an orthographic view of their chain and projected onto it, read off the
+# reference sheets' own views. view: front/back (u = x, v = z), side (the right side: u = y, front
+# negative; v = z) or top (u = x, v = y, projected down onto the dome). A mirrored panel is drawn on
+# the right (x < 0). taper: width scale at v's two ends; chevron lifts both ends along v (a V), arch
+# lifts the middle (a curve), skew lifts the u-max end. Same gap/thickness/crown/outline_n as plates.
+panels:
+  # Helmet (helmet_ortho_v1 front/side/back/top, helmet_color_v2): a V brow over a wide smoked visor,
+  # a nose tab and faceplate with mouth slots, a stepped chin; a crown strip front to back between gold
+  # lines, side crown panels, a band round the back through the temple pucks, the nape, the cheeks.
+  - {name: visor, chain: helmet, segment: head, view: front, u: [-0.090, 0.090], v: [1.630, 1.660], chevron: 0.020, gap: 0.003, thickness: 0.004, outline_n: 8.0, material: visor}
+  - {name: brow_plate, chain: helmet, segment: head, view: front, u: [-0.098, 0.098], v: [1.660, 1.672], chevron: 0.022, gap: 0.003, thickness: 0.011, outline_n: 12.0, material: armor}
+  - {name: brow_accent, chain: helmet, segment: head, view: front, u: [-0.066, -0.044], v: [1.6826, 1.6846], skew: -0.0024, gap: 0.0135, thickness: 0.0015, outline_n: 12.0, material: accent, mirror: true}
+  - {name: nose_tab, chain: helmet, segment: head, view: front, u: [-0.017, 0.017], v: [1.622, 1.642], taper: [1.35, 1.0], gap: 0.004, thickness: 0.012, outline_n: 10.0, material: armor}
+  - {name: faceplate, chain: helmet, segment: head, view: front, u: [-0.052, 0.052], v: [1.588, 1.628], taper: [0.82, 1.0], chevron: 0.008, gap: 0.003, thickness: 0.012, outline_n: 10.0, material: armor}
+  - {name: mouth_slot_high, chain: helmet, segment: head, view: front, u: [-0.035, -0.025], v: [1.603, 1.611], skew: 0.002, gap: 0.0140, thickness: 0.0015, outline_n: 12.0, material: visor, mirror: true}
+  - {name: mouth_slot_low, chain: helmet, segment: head, view: front, u: [-0.031, -0.021], v: [1.589, 1.597], skew: 0.002, gap: 0.0140, thickness: 0.0015, outline_n: 12.0, material: visor, mirror: true}
+  - {name: chin_upper, chain: helmet, segment: head, view: front, u: [-0.046, 0.046], v: [1.566, 1.586], taper: [0.78, 1.0], gap: 0.006, thickness: 0.012, outline_n: 10.0, material: armor}
+  - {name: chin_lower, chain: helmet, segment: head, view: front, u: [-0.032, 0.032], v: [1.550, 1.565], taper: [0.72, 1.0], gap: 0.010, thickness: 0.012, outline_n: 10.0, material: armor}
+  - {name: cheek_vent, chain: helmet, segment: head, view: front, u: [-0.068, -0.063], v: [1.598, 1.632], lean: -0.016, gap: 0.006, thickness: 0.005, outline_n: 6.0, material: glow_cyan, mirror: true}
+  - {name: cheek_guard, chain: helmet, segment: head, view: side, u: [-0.072, -0.016], v: [1.574, 1.638], skew: 0.012, gap: 0.003, thickness: 0.009, outline_n: 10.0, material: armor, mirror: true}
+  - {name: crown_strip, chain: helmet, segment: head, view: top, u: [-0.030, 0.030], v: [-0.097, 0.100], gap: 0.002, thickness: 0.004, outline_n: 12.0, material: armor}
+  - {name: crown_side, chain: helmet, segment: head, view: top, u: [-0.066, -0.036], v: [-0.090, 0.096], gap: 0.002, thickness: 0.0035, outline_n: 12.0, material: armor, mirror: true}
+  - {name: crown_flank, chain: helmet, segment: head, view: top, u: [-0.088, -0.073], v: [-0.050, 0.082], gap: 0.002, thickness: 0.0035, outline_n: 12.0, material: armor, mirror: true}
+  - {name: crown_gold_inner, chain: helmet, segment: head, view: top, u: [-0.0345, -0.0315], v: [-0.094, 0.099], gap: 0.002, thickness: 0.003, outline_n: 12.0, material: accent, mirror: true}
+  - {name: crown_gold_outer, chain: helmet, segment: head, view: top, u: [-0.0705, -0.0675], v: [-0.086, 0.094], gap: 0.002, thickness: 0.0028, outline_n: 12.0, material: accent, mirror: true}
+  - {name: crown_rear, chain: helmet, segment: head, view: back, u: [-0.030, 0.030], v: [1.706, 1.742], gap: 0.002, thickness: 0.004, outline_n: 12.0, material: armor}
+  - {name: helmet_band, chain: helmet, segment: head, view: side, u: [-0.058, 0.104], v: [1.656, 1.697], skew: 0.010, gap: 0.003, thickness: 0.005, outline_n: 12.0, material: armor, mirror: true}
+  - {name: helmet_band_back, chain: helmet, segment: head, view: back, u: [-0.078, 0.078], v: [1.664, 1.705], gap: 0.003, thickness: 0.005, outline_n: 12.0, material: armor}
+  - {name: helmet_nape, chain: helmet, segment: head, view: side, u: [0.004, 0.094], v: [1.598, 1.650], skew: 0.008, gap: 0.003, thickness: 0.005, outline_n: 10.0, material: armor, mirror: true}
+  - {name: helmet_nape_back, chain: helmet, segment: head, view: back, u: [-0.062, 0.062], v: [1.600, 1.656], taper: [0.8, 1.0], gap: 0.003, thickness: 0.005, outline_n: 10.0, material: armor}
+  # Back (back_torso_color_v2, measured: suit z = 1.00 + 0.0116 (sheet cm - 13.7), x = 0.000642 per px):
+  # a sculpted shield down the spine, tapering to a point, with a raised core and a lower tab; wing plates
+  # either side carrying a vent box, an angled grille and cyan slits; big lat plates under them; five
+  # chevron spine plates hanging like shingles (each upper one prouder); three rows of lateral rib plates;
+  # a keystone plate under the belt. Each panel's gap clears the one beneath it.
+
+# Decals (decals_v2): technical markings as real ink, ink_m thick, laid lift_m off a named part. A design is a
+# list of elements drawn in its own plane (x right, y up, metres; `layer` stacks ink, so dark text can sit on a
+# painted bar): text (the built-in font, `height` its size, thickened by font_weight of it), rect and frame
+# (size, stroke, chamfer), stripes (hazard band: count, angle_deg), chevrons (count, stroke, pointing), warning
+# (a triangle frame: size, stroke), triangle, bars (a barcode read from `text`). A placement lays a design at
+# [u, v] of a view on a part, like the panels; sides [right, left] puts it on both twins, text reading right.
+# Polygon plates (assets/exosuit/polygon_plate.py): contours in a chain's (theta deg, z m), traced off the sheets
+# by scripts/extract_plates.py --block <name> (sketch_fit.yaml plate_blocks) and passed by its round trip gate.
+# Block 4A (torso): chest round the Delta, ribs, abs, belt, cod and pelvis; hexagonal back housing, wings,
+# chevron spine, back ribs and seat. The sheets' hatched regions are undersuit.
+polygon_plates:
+  - {name: chest, chain: torso, segment: torso, material: armor, mirror: true, contour: [[27.18, 1.4545], [18.51, 1.4483], [10.82, 1.4392], [7.56, 1.4344], [4.4, 1.4208], [1.9, 1.4195], [0.73, 1.4153], [0.65, 1.3982], [7.67, 1.3441], [5.22, 1.3284], [1.13, 1.3303], [0.56, 1.3185], [0.91, 1.2971], [3.26, 1.2874], [11.9, 1.2757], [13.5, 1.2796], [14.32, 1.2972], [16.17, 1.3044], [26.89, 1.3233], [28.43, 1.3264], [29.77, 1.3378], [37.57, 1.3491], [58.71, 1.3744], [55.62, 1.3891], [53.08, 1.4017], [53.47, 1.4042], [51.7, 1.4169], [52.62, 1.4289], [48.05, 1.4344], [33.58, 1.4173], [30.13, 1.4223], [28.57, 1.4241], [27.47, 1.4298], [26.6, 1.4426], [29.63, 1.4484], [28.32, 1.4529]], standoff_m: 0.006, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.004, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: chest_wing, chain: torso, segment: torso, material: armor, mirror: true, contour: [[58.61, 1.3588], [39.21, 1.3382], [18.78, 1.3077], [15.15, 1.2976], [13.98, 1.2785], [14.48, 1.2747], [15.87, 1.2729], [26.06, 1.2623], [62.05, 1.3152], [63.45, 1.3265], [64.78, 1.33], [62.75, 1.3388], [62.11, 1.341], [63.53, 1.3464], [60.99, 1.3479], [62.47, 1.3533]], standoff_m: 0.008, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: sternum_bar, chain: torso, segment: torso, material: armor, mirror: false, contour: [[1.35, 1.2909], [-1.38, 1.2898], [-10.05, 1.2752], [-11.68, 1.2705], [-9.83, 1.2471], [-8.26, 1.2438], [8.49, 1.2449], [9.98, 1.2494], [12.11, 1.2701], [10.64, 1.2751], [3.64, 1.2836]], standoff_m: 0.006, rests_on: null, gap_m: 0.0, thickness_m: 0.012, crown_m: 0.001, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: sternum_tab, chain: torso, segment: torso, material: armor, mirror: true, contour: [[13.0, 1.2724], [9.17, 1.2467], [9.4, 1.2418], [21.31, 1.2202], [25.14, 1.2379], [27.21, 1.2547], [23.79, 1.2614]], standoff_m: 0.006, rests_on: null, gap_m: 0.0, thickness_m: 0.012, crown_m: 0.001, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: rib_front, chain: torso, segment: torso, material: armor, mirror: true, contour: [[60.95, 1.3019], [61.31, 1.2915], [59.48, 1.2776], [56.36, 1.2756], [38.96, 1.255], [36.54, 1.2547], [31.32, 1.2583], [30.23, 1.2559], [29.38, 1.2506], [24.18, 1.2186], [27.19, 1.2136], [42.49, 1.1934], [44.93, 1.1977], [50.54, 1.2244], [52.6, 1.2277], [65.4, 1.2389], [65.76, 1.2523], [68.06, 1.2556], [69.94, 1.2662], [74.72, 1.2732], [75.4, 1.2785], [67.52, 1.2889], [64.55, 1.2983]], standoff_m: 0.006, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: solar_arch, chain: torso, segment: torso, material: gunmetal, mirror: false, contour: [[7.53, 1.2319], [6.16, 1.2317], [4.26, 1.2227], [2.93, 1.219], [-3.67, 1.2194], [-6.26, 1.2324], [-7.78, 1.2316], [-10.35, 1.2269], [-12.88, 1.2198], [-6.57, 1.1966], [6.84, 1.1968], [12.89, 1.2208]], standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.01, crown_m: 0.001, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: ab_upper, chain: torso, segment: torso, material: armor, mirror: true, contour: [[17.16, 1.2157], [13.93, 1.208], [9.51, 1.1881], [4.28, 1.1863], [3.22, 1.1816], [2.79, 1.1295], [4.21, 1.1241], [10.7, 1.1258], [15.6, 1.1462], [26.54, 1.1622], [28.63, 1.1679], [33.01, 1.1889]], standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.012, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: ab_mid, chain: torso, segment: torso, material: armor, mirror: true, contour: [[21.91, 1.1481], [20.05, 1.1467], [16.67, 1.1377], [11.65, 1.1205], [4.4, 1.1176], [2.72, 1.1133], [2.59, 1.0603], [4.47, 1.0538], [8.2, 1.0551], [15.63, 1.077], [28.28, 1.104], [30.6, 1.1299]], standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.012, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: ab_low, chain: torso, segment: torso, material: armor, mirror: true, contour: [[18.14, 1.0714], [16.31, 1.0707], [14.33, 1.0649], [9.27, 1.0477], [4.02, 1.0457], [2.57, 1.0406], [2.38, 0.9782], [3.54, 0.9733], [7.61, 0.9739], [10.6, 0.9817], [15.89, 1.0111], [20.9, 1.029], [23.92, 1.0547]], standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.012, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: ab_spine, chain: torso, segment: torso, material: gunmetal, mirror: false, contour: [[2.01, 1.194], [-2.08, 1.1939], [-3.2, 1.1886], [-3.09, 1.1248], [-3.95, 1.1213], [-3.49, 1.1174], [-2.74, 1.1008], [-2.69, 1.0532], [-3.83, 1.0477], [-2.6, 1.0418], [-2.53, 0.9791], [-1.66, 0.9731], [-0.9, 0.9734], [0.88, 0.9732], [2.33, 0.9802], [2.58, 1.0423], [3.8, 1.0481], [2.63, 1.0536], [2.74, 1.1063], [3.28, 1.1156], [4.04, 1.1194], [2.88, 1.1252], [3.27, 1.1295], [2.99, 1.1846], [3.24, 1.189]], standoff_m: 0.003, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.0, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: belt_side, chain: torso, segment: torso, material: gunmetal, mirror: true, contour: [[50.45, 1.0345], [35.82, 1.0209], [32.91, 1.0142], [33.01, 1.0104], [36.97, 1.0168], [40.82, 1.0132], [42.03, 0.9964], [35.99, 0.9805], [38.41, 0.9723], [38.26, 0.9648], [54.54, 0.9905], [51.59, 1.0295]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.02, crown_m: 0.0, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: belt_front, chain: torso, segment: torso, material: gunmetal, mirror: true, contour: [[30.07, 1.0174], [20.46, 1.008], [17.32, 0.9993], [12.58, 0.9802], [22.46, 0.944], [24.25, 0.9384], [32.56, 0.954], [36.34, 0.9651], [33.58, 0.9805], [37.82, 0.9976]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.02, crown_m: 0.0, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: buckle, chain: torso, segment: torso, material: armor, mirror: false, contour: [[11.61, 0.9786], [7.28, 0.971], [-7.38, 0.9709], [-10.33, 0.9777], [-11.8, 0.9787], [-22.96, 0.9334], [-15.48, 0.901], [-13.29, 0.9054], [-10.86, 0.9179], [-8.31, 0.9232], [9.6, 0.9218], [12.63, 0.9074], [15.11, 0.8996], [22.48, 0.9318], [22.79, 0.9361]], standoff_m: 0.016, rests_on: null, gap_m: 0.0, thickness_m: 0.022, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: cod, chain: torso, segment: torso, material: armor, mirror: false, contour: [[9.1, 0.9232], [-8.37, 0.9233], [-15.84, 0.8995], [-19.06, 0.8441], [-14.65, 0.8251], [-11.69, 0.8201], [-3.84, 0.8141], [7.36, 0.8158], [14.55, 0.8262], [18.48, 0.8408], [19.01, 0.8538], [16.66, 0.8806], [16.43, 0.8958]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.022, crown_m: 0.003, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: back_housing, chain: torso, segment: torso, material: armor, mirror: false, contour: [[161.23, 1.5088], [155.04, 1.5061], [154.93, 1.4935], [154.99, 1.49], [154.26, 1.483], [164.62, 1.4561], [167.17, 1.4428], [168.86, 1.4274], [167.94, 1.4197], [170.09, 1.4072], [170.7, 1.3978], [171.81, 1.3741], [171.32, 1.3678], [173.05, 1.3403], [173.34, 1.3275], [168.78, 1.283], [170.25, 1.2784], [171.77, 1.2875], [175.12, 1.3127], [176.42, 1.3256], [177.49, 1.3205], [-177.71, 1.3219], [-173.27, 1.287], [-172.36, 1.2808], [-170.31, 1.2743], [-168.27, 1.2827], [-172.4, 1.3183], [-173.24, 1.3397], [-171.36, 1.3672], [-171.68, 1.3734], [-170.13, 1.4014], [-169.65, 1.4109], [-167.34, 1.4208], [-168.71, 1.428], [-166.58, 1.4439], [-164.08, 1.4574], [-153.37, 1.4838], [-154.46, 1.4907], [-155.0, 1.5047], [-155.68, 1.5075], [-162.21, 1.5074], [-164.09, 1.5015], [-169.61, 1.4908], [-175.45, 1.4708], [176.01, 1.4708], [170.32, 1.4903], [164.41, 1.5018]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.036, crown_m: 0.006, crown_reach_m: null, edge_m: null, edge_ratio: 0.625, undercut_m: 0.006, grooves: [], spacing: null}
+  - {name: housing_cap, chain: torso, segment: torso, material: gunmetal, mirror: false, contour: [[-176.48, 1.5092], [165.67, 1.5075], [164.32, 1.5028], [168.73, 1.4947], [176.3, 1.4707], [-176.28, 1.4703], [-169.46, 1.4912], [-163.4, 1.5036], [-165.57, 1.5071]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.022, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.6727, undercut_m: 0.006, grooves: [], spacing: null}
+  - {name: housing_tab, chain: torso, segment: torso, material: armor, mirror: false, contour: [[-178.18, 1.3209], [178.02, 1.3199], [173.6, 1.2823], [173.3, 1.2801], [175.08, 1.2712], [175.45, 1.2673], [177.2, 1.2557], [-176.91, 1.256], [-173.52, 1.2795], [-173.71, 1.2836]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.03, crown_m: 0.003, crown_reach_m: null, edge_m: null, edge_ratio: 0.7, undercut_m: 0.01, grooves: [], spacing: null}
+  - {name: back_wing, chain: torso, segment: torso, material: armor, mirror: true, contour: [[148.71, 1.4841], [144.49, 1.4819], [143.82, 1.4787], [149.31, 1.4645], [147.26, 1.4634], [139.08, 1.4476], [130.78, 1.4534], [128.11, 1.4607], [126.97, 1.4526], [126.29, 1.4523], [131.71, 1.4422], [131.25, 1.4367], [135.05, 1.3952], [135.12, 1.3726], [133.41, 1.3333], [135.31, 1.3257], [132.51, 1.3114], [134.25, 1.3043], [158.88, 1.2541], [161.76, 1.2603], [166.29, 1.2751], [171.14, 1.3178], [171.57, 1.3236], [170.58, 1.3296], [172.05, 1.3354], [171.89, 1.3391], [170.83, 1.3645], [167.01, 1.3739], [163.74, 1.4165], [166.22, 1.4278], [165.49, 1.4367], [162.98, 1.4495], [158.07, 1.4638], [153.75, 1.4733]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.03, crown_m: 0.004, crown_reach_m: null, edge_m: null, edge_ratio: 0.61, undercut_m: 0.004, grooves: [], spacing: null}
+  - {name: spine_chevron_1, chain: torso, segment: torso, material: armor, mirror: false, contour: [[173.24, 1.2753], [169.9, 1.2659], [169.62, 1.2585], [170.29, 1.2404], [171.62, 1.2324], [174.4, 1.2262], [176.05, 1.2133], [-176.65, 1.2133], [-175.27, 1.2173], [-173.4, 1.2291], [-170.45, 1.2346], [-169.63, 1.2551], [-169.25, 1.2623], [-172.37, 1.2733], [-173.52, 1.273], [-176.61, 1.2537], [177.96, 1.2523], [176.24, 1.2567]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.028, crown_m: 0.003, crown_reach_m: null, edge_m: null, edge_ratio: 0.6786, undercut_m: 0.008, grooves: [], spacing: null}
+  - {name: spine_chevron_2, chain: torso, segment: torso, material: armor, mirror: false, contour: [[-172.94, 1.2168], [-175.05, 1.2121], [-177.36, 1.1987], [-178.54, 1.1936], [177.89, 1.1951], [175.38, 1.2111], [173.79, 1.2148], [172.49, 1.2154], [167.83, 1.2014], [167.46, 1.1887], [169.33, 1.1837], [172.53, 1.1788], [176.4, 1.1627], [-176.59, 1.1625], [-172.27, 1.1803], [-169.53, 1.1832], [-167.47, 1.1904], [-167.3, 1.2027]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.026, crown_m: 0.003, crown_reach_m: null, edge_m: null, edge_ratio: 0.6538, undercut_m: 0.006, grooves: [], spacing: null}
+  - {name: spine_chevron_3, chain: torso, segment: torso, material: armor, mirror: false, contour: [[-173.22, 1.1687], [-178.56, 1.1441], [178.5, 1.1451], [174.2, 1.1654], [172.03, 1.1655], [167.06, 1.1517], [167.48, 1.1426], [169.34, 1.1351], [172.32, 1.1326], [176.31, 1.1159], [-176.66, 1.116], [-171.3, 1.1346], [-168.94, 1.1354], [-167.41, 1.1404], [-166.95, 1.152]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.024, crown_m: 0.003, crown_reach_m: null, edge_m: null, edge_ratio: 0.625, undercut_m: 0.004, grooves: [], spacing: null}
+  - {name: spine_chevron_4, chain: torso, segment: torso, material: armor, mirror: false, contour: [[-172.83, 1.1205], [-175.09, 1.1154], [-178.68, 1.0994], [178.33, 1.0998], [174.26, 1.1186], [172.03, 1.1194], [167.15, 1.1052], [167.35, 1.0959], [169.57, 1.0884], [172.65, 1.0867], [176.76, 1.0703], [179.5, 1.0738], [-176.37, 1.0721], [-172.19, 1.0884], [-168.84, 1.0886], [-167.38, 1.0948], [-167.05, 1.1067]], standoff_m: 0.016, rests_on: null, gap_m: 0.0, thickness_m: 0.02, crown_m: 0.003, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: spine_chevron_5, chain: torso, segment: torso, material: armor, mirror: false, contour: [[-172.7, 1.0758], [-175.19, 1.0717], [-177.89, 1.0581], [178.65, 1.0579], [174.21, 1.0754], [172.78, 1.0758], [168.48, 1.065], [167.87, 1.0585], [169.78, 1.0478], [172.87, 1.0464], [176.77, 1.0268], [178.35, 1.035], [-178.42, 1.0342], [-176.99, 1.0267], [-175.14, 1.0335], [-172.57, 1.0476], [-169.83, 1.0451], [-168.43, 1.0514], [-167.78, 1.0632]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.02, crown_m: 0.003, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: back_rib_1, chain: torso, segment: torso, material: armor, mirror: true, contour: [[147.27, 1.2688], [146.18, 1.2693], [129.41, 1.2367], [137.48, 1.2079], [142.23, 1.1989], [144.69, 1.1982], [160.74, 1.2189], [163.89, 1.2228], [165.92, 1.2298], [163.28, 1.25], [162.17, 1.2554], [161.91, 1.257], [158.73, 1.253], [156.94, 1.2515]], standoff_m: 0.012, rests_on: null, gap_m: 0.0, thickness_m: 0.018, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: back_rib_2, chain: torso, segment: torso, material: armor, mirror: true, contour: [[156.09, 1.2041], [154.45, 1.2041], [148.01, 1.1954], [146.56, 1.1921], [146.97, 1.1882], [151.57, 1.1585], [153.77, 1.1531], [164.65, 1.1418], [165.43, 1.1454], [166.38, 1.1561], [170.31, 1.1629], [170.35, 1.1754], [167.84, 1.1817]], standoff_m: 0.012, rests_on: null, gap_m: 0.0, thickness_m: 0.016, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: back_rib_3, chain: torso, segment: torso, material: armor, mirror: true, contour: [[156.45, 1.148], [154.6, 1.1498], [152.76, 1.1462], [148.49, 1.1294], [151.24, 1.112], [154.51, 1.1049], [164.24, 1.0936], [166.01, 1.0994], [165.44, 1.104], [169.83, 1.1166], [170.21, 1.1232], [165.51, 1.137]], standoff_m: 0.012, rests_on: null, gap_m: 0.0, thickness_m: 0.016, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: back_rib_4, chain: torso, segment: torso, material: armor, mirror: true, contour: [[157.07, 1.0991], [154.39, 1.0971], [150.51, 1.088], [152.61, 1.0666], [156.05, 1.06], [165.68, 1.05], [166.77, 1.0552], [167.23, 1.0634], [169.92, 1.0728], [169.83, 1.0814], [165.79, 1.0901]], standoff_m: 0.01, rests_on: null, gap_m: 0.0, thickness_m: 0.016, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: belt_back_side, chain: torso, segment: torso, material: gunmetal, mirror: true, contour: [[130.92, 1.0466], [129.13, 1.0496], [128.27, 1.0428], [126.61, 1.0016], [131.66, 0.9923], [143.95, 0.9815], [159.15, 1.0068], [160.97, 1.0104], [159.35, 1.0308], [156.9, 1.0362], [152.2, 1.0394]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.02, crown_m: 0.0, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: belt_back, chain: torso, segment: torso, material: armor, mirror: false, contour: [[-168.28, 1.0394], [-170.47, 1.0383], [-172.07, 1.0329], [-174.46, 1.0184], [-176.82, 1.0152], [175.3, 1.0157], [172.03, 1.0341], [170.51, 1.0396], [166.63, 1.0389], [162.06, 1.0327], [162.5, 1.0151], [163.26, 1.0034], [169.11, 0.9853], [172.13, 0.9646], [174.19, 0.9555], [177.69, 0.9526], [-173.76, 0.9551], [-172.24, 0.9627], [-169.3, 0.9836], [-163.9, 0.9994], [-162.48, 1.013], [-161.9, 1.0306], [-164.54, 1.0367]], standoff_m: 0.016, rests_on: null, gap_m: 0.0, thickness_m: 0.022, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: seat, chain: torso, segment: torso, material: armor, mirror: false, contour: [[-161.51, 1.0005], [-162.71, 0.9993], [-168.41, 0.9816], [-172.38, 0.9545], [-174.34, 0.9528], [173.92, 0.9522], [172.61, 0.954], [168.98, 0.9788], [162.58, 1.0013], [146.3, 0.9747], [146.57, 0.967], [148.64, 0.9611], [150.61, 0.9626], [155.62, 0.9375], [161.36, 0.9021], [161.12, 0.8954], [158.53, 0.8895], [159.97, 0.8792], [168.91, 0.8748], [-168.12, 0.8747], [-159.22, 0.8795], [-158.7, 0.8864], [-161.67, 0.8943], [-161.12, 0.903], [-152.78, 0.9508], [-151.76, 0.9555], [-150.01, 0.9537], [-148.05, 0.9588], [-145.81, 0.9714], [-150.62, 0.9827]], standoff_m: 0.016, rests_on: null, gap_m: 0.0, thickness_m: 0.026, crown_m: 0.004, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: rib_side, chain: torso, segment: torso, material: armor, mirror: true, contour: [[78.38, 1.3119], [79.54, 1.3097], [90.3, 1.2735], [95.15, 1.2701], [97.47, 1.2646], [95.51, 1.2201], [94.13, 1.2144], [90.02, 1.2163], [82.29, 1.2216], [71.81, 1.2448], [63.3, 1.2353], [54.41, 1.2036], [53.24, 1.1982], [36.56, 1.2227], [46.24, 1.2578], [48.6, 1.2602], [52.69, 1.2545], [54.45, 1.2569], [71.34, 1.2811], [73.72, 1.2885], [74.58, 1.3026]], standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.01, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: rib_low, chain: torso, segment: torso, material: armor, mirror: true, contour: [[71.98, 1.2372], [80.47, 1.2178], [93.56, 1.2088], [94.82, 1.206], [93.79, 1.1685], [92.36, 1.1639], [87.47, 1.1592], [71.91, 1.1612], [63.74, 1.1756], [55.8, 1.191], [65.42, 1.2259], [68.03, 1.2338]], standoff_m: 0.008, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: flank_side, chain: torso, segment: torso, material: gunmetal, mirror: true, contour: [[103.57, 1.1261], [108.98, 1.1239], [122.99, 1.0973], [128.2, 1.0631], [129.13, 1.0565], [129.6, 1.0549], [127.28, 1.0527], [115.23, 1.0566], [113.4, 1.0582], [104.27, 1.0745], [94.78, 1.0715], [73.06, 1.0633], [64.56, 1.044], [61.92, 1.038], [57.09, 1.0338], [54.92, 1.0371], [62.05, 1.0647], [66.71, 1.0898], [69.04, 1.0983], [90.41, 1.121]], standoff_m: 0.006, rests_on: null, gap_m: 0.0, thickness_m: 0.012, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: belt_hip, chain: torso, segment: torso, material: armor, mirror: true, contour: [[96.92, 1.0714], [103.55, 1.0702], [108.4, 1.0572], [110.37, 1.0095], [110.37, 1.0046], [108.07, 0.9969], [106.02, 0.9913], [98.76, 0.989], [97.7, 0.9949], [95.18, 1.0126], [89.91, 1.0118], [84.36, 1.0095], [81.88, 0.9892], [80.52, 0.9837], [73.61, 0.9804], [70.54, 0.9814], [68.33, 0.9866], [68.52, 0.9904], [67.43, 0.9942], [69.08, 1.0443], [74.95, 1.0599], [80.7, 1.0636], [82.3, 1.0636], [82.86, 1.0591], [84.89, 1.0412], [92.22, 1.0461], [93.63, 1.0472], [94.84, 1.0632]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.022, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: lat_side, chain: torso, segment: torso, material: armor, mirror: true, contour: [[151.13, 1.3], [161.44, 1.2995], [154.49, 1.292], [159.48, 1.289], [156.57, 1.2665], [134.75, 1.2444], [132.57, 1.2437], [116.38, 1.2225], [100.54, 1.2158], [96.55, 1.2171], [95.64, 1.2238], [96.96, 1.2517], [97.54, 1.2628], [98.78, 1.2688], [111.13, 1.2721], [121.02, 1.2813], [125.61, 1.2731]], standoff_m: 0.012, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: belt_back_block, chain: torso, segment: torso, material: armor, mirror: true, contour: [[117.2, 1.0682], [112.61, 1.0663], [112.61, 0.9868], [116.32, 0.9838], [119.55, 1.006], [119.15, 1.0319], [120.92, 1.0495], [118.24, 1.0557]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.036, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: seat_side, chain: torso, segment: torso, material: armor, mirror: true, contour: [[111.64, 0.992], [113.25, 0.9958], [128.04, 0.9839], [130.66, 0.9782], [131.72, 0.9696], [129.67, 0.9422], [120.33, 0.8983], [119.2, 0.904], [115.59, 0.9207], [107.77, 0.9508], [100.98, 0.9552], [99.52, 0.961], [100.07, 0.9819], [101.52, 0.9872], [108.58, 0.9891]], standoff_m: 0.012, rests_on: null, gap_m: 0.0, thickness_m: 0.016, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: lat_low_side, chain: torso, segment: torso, material: armor, mirror: true, contour: [[131.89, 1.2347], [135.59, 1.2282], [137.24, 1.2137], [140.15, 1.2049], [140.57, 1.2009], [121.05, 1.1746], [114.67, 1.1705], [95.06, 1.1633], [93.9, 1.1693], [95.24, 1.2042], [96.29, 1.2101], [115.71, 1.2151]], standoff_m: 0.01, rests_on: null, gap_m: 0.0, thickness_m: 0.016, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  # Block 4B, the shoulder's layered shells off the front and back sheets (sketch_fit.yaml arms_4b, arms_4b_back).
+  - {name: shoulder_cap, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[40.52, 0.0314], [0.44, 0.0308], [-7.45, 0.0047], [13.99, -0.02], [22.74, -0.0581], [28.67, -0.0692], [38.71, -0.0638], [61.48, -0.0552], [72.9, -0.0433], [68.02, -0.0351], [68.66, -0.0335], [65.12, -0.0295], [64.43, -0.0249], [65.41, -0.0201], [63.81, -0.0189], [61.14, -0.015], [62.85, -0.0134], [58.4, -0.0077], [59.52, -0.0059], [55.01, 0.0138]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.023, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.8239, undercut_m: 0.014, grooves: [], spacing: null}
+  - {name: shoulder_flank, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[51.14, -0.0607], [27.01, -0.0735], [21.99, -0.0815], [26.47, -0.105], [43.46, -0.1248], [53.92, -0.1298], [71.05, -0.1259], [69.14, -0.1206], [71.59, -0.1186], [72.02, -0.1121], [67.28, -0.1072], [71.71, -0.1052], [71.01, -0.0889], [69.97, -0.0803], [73.18, -0.0762], [57.71, -0.0679]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.023, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.8239, undercut_m: 0.014, grooves: [], spacing: null}
+  - {name: shoulder_low, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[-0.24, -0.08], [-4.11, -0.0851], [3.47, -0.111], [25.72, -0.1401], [32.49, -0.1307], [20.17, -0.1139], [13.58, -0.0919]], standoff_m: 0.012, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: shoulder_inner, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[-10.57, -0.087], [-38.8, -0.1154], [-37.88, -0.1201], [-34.38, -0.1242], [-30.13, -0.1242], [-5.05, -0.1182], [-1.4, -0.1165], [-1.66, -0.1103], [-4.26, -0.0996]], standoff_m: 0.012, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  - {name: shoulder_mid, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[-7.03, 0.0033], [-13.38, -0.0041], [-17.67, -0.0235], [-9.28, -0.0639], [-2.0, -0.0759], [9.47, -0.0836], [25.66, -0.0642], [15.34, -0.022]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.015, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.73, undercut_m: 0.006, grooves: [], spacing: null}
+  - {name: shoulder_cap_back, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[179.79, 0.0305], [140.08, 0.0308], [128.73, 0.0204], [121.22, 0.0027], [114.12, -0.0287], [108.29, -0.0407], [106.07, -0.0452], [114.06, -0.0481], [112.2, -0.0505], [109.93, -0.0528], [115.46, -0.0557], [129.21, -0.0572], [151.37, -0.0684], [158.39, -0.0524], [165.92, -0.0186], [-174.16, 0.0065]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.023, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.8239, undercut_m: 0.014, grooves: [], spacing: null}
+  - {name: shoulder_mid_back, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[-173.61, 0.0044], [164.71, -0.0186], [156.83, -0.0516], [154.6, -0.0579], [154.06, -0.0637], [158.09, -0.0686], [170.01, -0.0806], [173.04, -0.0802], [-172.65, -0.0662], [-163.64, -0.0232], [-162.87, -0.016]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.015, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.73, undercut_m: 0.006, grooves: [], spacing: null}
+  - {name: shoulder_flank_back, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[132.23, -0.061], [106.23, -0.0757], [109.97, -0.08], [107.95, -0.0842], [110.25, -0.1117], [112.14, -0.1232], [120.11, -0.1277], [136.47, -0.1219], [152.23, -0.1027], [156.24, -0.089], [157.4, -0.0807], [155.49, -0.0755]], standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.023, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.8239, undercut_m: 0.014, grooves: [], spacing: null}
+  - {name: shoulder_inner_back, chain: arm, segment: upper_arm_r, material: armor, mirror: true, contour: [[-168.95, -0.0853], [-176.16, -0.0951], [-179.11, -0.1116], [-175.52, -0.1139], [-152.83, -0.1203], [-136.04, -0.1521], [-132.57, -0.1579], [-127.99, -0.1623], [-122.84, -0.1573], [-125.9, -0.153], [-127.9, -0.1413], [-136.61, -0.1237]], standoff_m: 0.011, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, grooves: [], spacing: null}
+  # Amber hairlines on the shoulder shells' edges (turnaround_v1): down the cap's inner edge, along the flank's lower rim.
+  - {name: shoulder_cap_line, chain: arm, segment: upper_arm_r, material: accent, mirror: true, along: {from: [0.44, 0.0308], to: [13.99, -0.02], inset_m: 0.006, width_m: 0.003}, rests_on: shoulder_cap, gap_m: 0.0, thickness_m: 0.002, edge_m: 0.0, edge_ratio: 1.0}
+  - {name: shoulder_flank_line, chain: arm, segment: upper_arm_r, material: accent, mirror: true, along: {from: [26.47, -0.105], to: [71.05, -0.1259], inset_m: 0.006, width_m: 0.003}, rests_on: shoulder_flank, gap_m: 0.0, thickness_m: 0.002, edge_m: 0.0, edge_ratio: 1.0}
+  - {name: shoulder_cap_line_back, chain: arm, segment: upper_arm_r, material: accent, mirror: true, along: {from: [165.92, -0.0186], to: [179.79, 0.0305], inset_m: 0.006, width_m: 0.003}, rests_on: shoulder_cap_back, gap_m: 0.0, thickness_m: 0.002, edge_m: 0.0, edge_ratio: 1.0}
+  - {name: shoulder_flank_line_back, chain: arm, segment: upper_arm_r, material: accent, mirror: true, along: {from: [112.14, -0.1232], to: [152.23, -0.1027], inset_m: 0.006, width_m: 0.003}, rests_on: shoulder_flank_back, gap_m: 0.0, thickness_m: 0.002, edge_m: 0.0, edge_ratio: 1.0}
+  - {name: knee_cap, chain: leg, segment: shin_r, material: armor, mirror: true, contour: [[19.92, 0.5829], [17.63, 0.5762], [14.67, 0.5619], [1.35, 0.5594], [-1.52, 0.5595], [-4.41, 0.5775], [-7.18, 0.576], [-10.61, 0.5682], [-22.24, 0.5248], [-22.32, 0.476], [-8.68, 0.435], [-2.8, 0.4265], [0.57, 0.4341], [1.76, 0.449], [7.98, 0.453], [14.91, 0.4542], [18.55, 0.4514], [19.88, 0.4403], [19.49, 0.436], [22.22, 0.4365], [26.37, 0.4471], [32.46, 0.4819], [34.36, 0.519], [34.0, 0.5369], [23.96, 0.5757]], along: null, standoff_m: 0.014, rests_on: null, gap_m: 0.0, thickness_m: 0.034, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 0.41, undercut_m: 0.0, pocket_z: null, grooves: [], spacing: null}
+  - {name: knee_band_side, chain: leg, segment: thigh_r, material: armor, mirror: true, contour: [[29.94, 0.6184], [29.81, 0.617], [36.41, 0.6062], [36.8, 0.6067], [35.28, 0.603], [42.62, 0.5949], [47.11, 0.5833], [57.04, 0.5669], [61.44, 0.5658], [66.4, 0.5691], [70.92, 0.5685], [80.78, 0.5741], [87.13, 0.5775], [93.13, 0.5748], [102.19, 0.576], [107.76, 0.5743], [126.48, 0.5989], [129.81, 0.595], [129.99, 0.5903], [129.04, 0.5883], [129.38, 0.5834], [127.14, 0.5796], [127.05, 0.5609], [126.2, 0.559], [124.72, 0.548], [117.2, 0.5402], [113.07, 0.5461], [103.51, 0.5557], [93.29, 0.5631], [88.03, 0.5642], [80.97, 0.5613], [76.44, 0.5592], [65.65, 0.545], [60.36, 0.5362], [59.82, 0.5264], [58.65, 0.5224], [56.89, 0.5218], [54.32, 0.5257], [55.83, 0.5358], [51.28, 0.5481], [42.91, 0.5633], [42.58, 0.5679], [39.75, 0.5715], [38.92, 0.5758], [33.24, 0.5853], [33.95, 0.5891], [29.06, 0.5912], [21.56, 0.5908], [13.77, 0.598], [17.68, 0.6006], [14.09, 0.6024], [16.87, 0.6046], [22.09, 0.6091], [21.74, 0.6115], [21.06, 0.6134]], along: null, standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.001, crown_reach_m: null, edge_m: null, edge_ratio: 1.0, undercut_m: 0.0, pocket_z: null, grooves: [], spacing: null}
+  - {name: calf_low, chain: leg, segment: shin_r, material: armor, mirror: true, contour: [[168.16, 0.3171], [148.48, 0.283], [137.89, 0.2719], [132.42, 0.2195], [133.56, 0.2148], [131.4, 0.205], [127.65, 0.2032], [128.86, 0.1928], [113.53, 0.1734], [115.8, 0.1706], [110.78, 0.1689], [106.02, 0.163], [123.74, 0.1513], [128.71, 0.1398], [133.28, 0.136], [151.98, 0.153], [159.49, 0.1553], [168.36, 0.1562], [172.08, 0.1641], [173.77, 0.1931], [179.75, 0.1935], [-172.47, 0.1928], [-166.86, 0.1857], [-160.88, 0.1592], [-157.06, 0.1546], [-147.36, 0.1507], [-135.72, 0.1428], [-136.25, 0.1353], [-130.96, 0.1397], [-131.27, 0.1461], [-136.41, 0.1674], [-143.76, 0.205], [-146.13, 0.2288], [-144.89, 0.2632], [-153.67, 0.296], [-154.81, 0.3025], [-158.71, 0.307], [-159.53, 0.2976], [-166.25, 0.2687], [178.92, 0.272], [173.77, 0.2751], [170.1, 0.3106]], along: null, standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.01, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 1.0, undercut_m: 0.0, pocket_z: null, grooves: [], spacing: null}
+  - {name: thigh_side_back, chain: leg, segment: thigh_r, material: armor, mirror: true, contour: [[130.14, 0.8319], [138.34, 0.8186], [144.5, 0.8058], [168.72, 0.7856], [163.96, 0.7176], [161.58, 0.7156], [165.77, 0.6984], [159.78, 0.6968], [161.25, 0.6918], [160.16, 0.6896], [163.16, 0.6797], [157.69, 0.676], [159.81, 0.6682], [158.69, 0.6593], [155.16, 0.6551], [157.59, 0.6475], [157.17, 0.6454], [160.33, 0.6403], [153.61, 0.637], [156.72, 0.6317], [151.19, 0.6263], [137.52, 0.6256], [133.02, 0.6282], [106.04, 0.5856], [101.35, 0.5861], [99.07, 0.5779], [92.7, 0.5775], [90.47, 0.5826], [93.53, 0.6599], [112.44, 0.6905], [119.27, 0.7657], [119.74, 0.8034], [122.43, 0.8128]], along: null, standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, undercut_m: 0.0, pocket_z: null, grooves: [], spacing: null}
+  - {name: thigh_front, chain: leg, segment: thigh_r, material: armor, mirror: true, contour: [[17.31, 0.9048], [11.9, 0.9035], [5.31, 0.8958], [-12.65, 0.8639], [-19.64, 0.7601], [-24.61, 0.7197], [-36.03, 0.7006], [-46.22, 0.6876], [-61.34, 0.6722], [-71.15, 0.6653], [-65.04, 0.5789], [-63.78, 0.5772], [-68.02, 0.5741], [-59.29, 0.5735], [-66.76, 0.5696], [-66.14, 0.5679], [-58.41, 0.5639], [-45.45, 0.5604], [-36.13, 0.5625], [-35.36, 0.5666], [-12.17, 0.6159], [-9.66, 0.6196], [-6.87, 0.6196], [-3.95, 0.6249], [-0.69, 0.6506], [7.0, 0.6535], [11.46, 0.6535], [15.91, 0.6341], [18.32, 0.6292], [23.29, 0.6302], [48.13, 0.5941], [49.16, 0.587], [54.62, 0.5914], [49.6, 0.6062], [54.94, 0.6103], [49.45, 0.6279], [49.89, 0.6323], [48.43, 0.6547], [54.21, 0.6589], [50.47, 0.6655], [40.95, 0.6893], [36.92, 0.7026], [34.68, 0.7558], [33.85, 0.8137], [27.81, 0.8345], [24.18, 0.8969]], along: null, standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.004, crown_reach_m: null, edge_m: null, edge_ratio: null, undercut_m: 0.0, pocket_z: null, grooves: [], spacing: null}
+  - {name: calf, chain: leg, segment: shin_r, material: armor, mirror: true, contour: [[143.42, 0.4854], [135.21, 0.4837], [124.23, 0.4724], [125.78, 0.4471], [123.8, 0.4408], [123.31, 0.4245], [118.1, 0.4113], [117.26, 0.4067], [113.17, 0.4054], [121.64, 0.3335], [127.75, 0.3297], [124.13, 0.322], [129.16, 0.3205], [119.38, 0.3146], [130.59, 0.3109], [129.21, 0.3058], [130.64, 0.3012], [129.99, 0.295], [140.07, 0.2804], [142.15, 0.2835], [149.33, 0.2928], [174.58, 0.3354], [179.71, 0.3356], [-164.04, 0.3324], [-160.36, 0.3292], [-151.37, 0.3025], [-147.46, 0.2839], [-143.64, 0.2768], [-139.64, 0.2846], [-126.81, 0.3305], [-122.88, 0.3341], [-123.79, 0.3391], [-119.71, 0.3475], [-117.89, 0.3654], [-121.44, 0.3847], [-121.23, 0.3892], [-131.53, 0.4575], [-137.21, 0.4645], [-142.08, 0.4579], [-153.91, 0.4405], [-153.08, 0.4307], [-157.9, 0.414], [-168.47, 0.4174], [177.18, 0.4214], [172.39, 0.4249], [166.5, 0.4527], [151.62, 0.4727]], along: null, standoff_m: 0.01, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.004, crown_reach_m: null, edge_m: null, edge_ratio: null, undercut_m: 0.0, pocket_z: [0.0, 0.42], grooves: [], spacing: null}
+  - {name: hip_plate, chain: leg, segment: thigh_r, material: armor, mirror: true, contour: [[54.69, 0.9409], [68.77, 0.9399], [71.97, 0.9071], [72.23, 0.9049], [64.03, 0.8955], [63.78, 0.8586], [76.85, 0.8404], [80.53, 0.8327], [86.18, 0.7861], [87.54, 0.7823], [91.08, 0.7799], [96.12, 0.7818], [96.75, 0.8354], [105.61, 0.851], [106.56, 0.89], [102.62, 0.8963], [101.37, 0.9049], [107.9, 0.9353], [112.16, 0.9417], [115.73, 0.9369], [115.34, 0.9353], [120.46, 0.919], [124.1, 0.9009], [125.4, 0.8672], [129.31, 0.8379], [121.39, 0.8166], [118.33, 0.8071], [116.76, 0.7963], [117.93, 0.7839], [116.26, 0.78], [113.98, 0.782], [113.44, 0.7805], [110.62, 0.7405], [109.85, 0.7364], [109.46, 0.7216], [108.08, 0.7178], [108.13, 0.705], [112.11, 0.6946], [96.4, 0.6679], [89.2, 0.6667], [81.5, 0.6693], [67.73, 0.7], [68.74, 0.7067], [72.62, 0.711], [69.88, 0.7856], [68.51, 0.7907], [66.55, 0.789], [62.59, 0.7933], [61.32, 0.8052], [59.33, 0.8147], [53.86, 0.8253], [44.18, 0.8394], [44.3, 0.8437], [40.34, 0.8606], [39.07, 0.8816], [36.63, 0.8988], [39.47, 0.9035], [31.13, 0.9083], [33.38, 0.9125]], along: null, standoff_m: 0.004, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: null, undercut_m: 0.0, pocket_z: [0.0, 0.86], grooves: [], spacing: null}
+  - {name: hamstring, chain: leg, segment: thigh_r, material: armor, mirror: true, contour: [[146.12, 0.9525], [143.63, 0.954], [139.51, 0.946], [136.28, 0.9305], [135.21, 0.9214], [134.51, 0.9194], [134.75, 0.9151], [143.34, 0.898], [143.75, 0.8857], [141.93, 0.884], [143.29, 0.8765], [142.92, 0.8744], [143.44, 0.8694], [141.45, 0.8677], [142.49, 0.8602], [141.79, 0.8581], [141.25, 0.8532], [126.1, 0.837], [126.76, 0.8325], [125.71, 0.828], [127.12, 0.8229], [123.9, 0.8212], [125.37, 0.8112], [124.24, 0.809], [124.76, 0.8069], [124.65, 0.7969], [122.93, 0.795], [122.23, 0.7826], [123.67, 0.7781], [124.98, 0.7605], [120.09, 0.7563], [120.32, 0.7312], [120.32, 0.7268], [118.56, 0.6844], [123.32, 0.6813], [121.78, 0.6782], [123.69, 0.6742], [129.4, 0.6686], [129.64, 0.6662], [129.66, 0.6641], [125.29, 0.6242], [126.23, 0.6223], [123.13, 0.6047], [127.27, 0.6004], [125.86, 0.5857], [133.3, 0.5785], [143.97, 0.5796], [146.06, 0.5829], [154.5, 0.5928], [161.98, 0.6057], [169.1, 0.6159], [172.01, 0.6159], [-158.76, 0.6087], [-151.29, 0.5999], [-141.84, 0.5779], [-139.35, 0.5683], [-135.31, 0.567], [-136.36, 0.5626], [-132.52, 0.5599], [-121.41, 0.5647], [-114.92, 0.5695], [-116.34, 0.572], [-114.55, 0.581], [-115.45, 0.5835], [-113.35, 0.5855], [-113.99, 0.5879], [-111.97, 0.5898], [-112.67, 0.5923], [-111.08, 0.5942], [-107.94, 0.5985], [-111.19, 0.6012], [-110.7, 0.6035], [-108.86, 0.6055], [-108.96, 0.6078], [-106.74, 0.6165], [-109.77, 0.6193], [-107.16, 0.6211], [-109.5, 0.6261], [-106.5, 0.628], [-105.42, 0.6302], [-106.34, 0.6438], [-105.5, 0.6484], [-104.04, 0.6528], [-105.61, 0.6553], [-103.85, 0.6597], [-105.88, 0.6614], [-113.2, 0.6677], [-123.83, 0.6772], [-139.78, 0.6993], [-143.74, 0.7052], [-143.68, 0.7123], [-145.51, 0.7273], [-143.98, 0.7316], [-146.06, 0.7492], [-146.05, 0.7536], [-147.52, 0.7711], [-146.63, 0.7725], [-148.79, 0.7783], [-173.18, 0.7984], [-178.14, 0.8048], [178.87, 0.8103], [165.66, 0.8519], [165.07, 0.8728], [163.1, 0.8746], [160.68, 0.897], [160.57, 0.9015], [158.61, 0.9241], [156.24, 0.9253], [156.58, 0.93], [150.33, 0.9432]], along: null, standoff_m: 0.006, rests_on: null, gap_m: 0.0, thickness_m: 0.008, crown_m: 0.001, crown_reach_m: null, edge_m: null, edge_ratio: 1.0, undercut_m: 0.0, pocket_z: null, grooves: [], spacing: null}
+  - {name: thigh_back_inner_high, chain: leg, segment: thigh_r, material: armor, mirror: true, contour: [[-173.21, 0.8254], [-176.02, 0.8193], [-176.92, 0.81], [-173.88, 0.8032], [-169.51, 0.7979], [-148.52, 0.7834], [-141.97, 0.7811], [-143.16, 0.7714], [-135.86, 0.7701], [-120.77, 0.7641], [-114.01, 0.7717], [-112.25, 0.7758], [-115.19, 0.7786], [-112.6, 0.7805], [-111.11, 0.7849], [-109.57, 0.7895], [-109.89, 0.7917], [-110.8, 0.7967], [-108.71, 0.7986], [-109.76, 0.8034], [-110.79, 0.8055], [-119.07, 0.81], [-120.13, 0.8075], [-151.12, 0.8002], [-151.34, 0.8028], [-148.88, 0.8087], [-152.85, 0.816], [-159.26, 0.815], [-160.25, 0.8162], [-162.68, 0.8161]], along: null, standoff_m: 0.006, rests_on: null, gap_m: 0.0, thickness_m: 0.014, crown_m: 0.002, crown_reach_m: null, edge_m: null, edge_ratio: 1.0, undercut_m: 0.0, pocket_z: null, grooves: [], spacing: null}
+  # Block 4C: amber hairlines on the leg shells (turnaround_v1): the V of the thigh shell's lower edge over the knee,
+  # and round the back of the ankle on the lower calf plate's foot (the shin's front plate is still parametric).
+  - {name: knee_v_line, chain: leg, segment: thigh_r, material: accent, mirror: true, along: {from: [-35.4, 0.567], to: [48.1, 0.594], inset_m: 0.006, width_m: 0.003}, rests_on: thigh_front, gap_m: 0.0, thickness_m: 0.002, edge_m: 0.0, edge_ratio: 1.0}
+  - {name: ankle_collar_line, chain: leg, segment: shin_r, material: accent, mirror: true, along: {from: [128.86, 0.1928], to: [-140.5, 0.192], inset_m: 0.006, width_m: 0.003}, rests_on: calf_low, gap_m: 0.0, thickness_m: 0.002, edge_m: 0.0, edge_ratio: 1.0}
+
+decals:
+  ink_m: 0.0003
+  lift_m: 0.0002
+  font_weight: 0.035
+  max_edge_m: 0.002             # ink is cut finer than this before it is laid, so long edges follow the curve
+  # An ink face within this cosine of its part's surface normal is a cap (of its opposite, an underside); the rest
+  # are walls, ink_m tall: 0.75 texel at the ink's floor, too thin to hold a texel of their own. After packing,
+  # each wall is laid onto the edge of the cap it stands on (blender_uv): it owns no texels and shows the cap's
+  # colour at that edge. The ink stays real, ink_m thick geometry.
+  cap_min_cos: 0.5
+  designs:
+    tx01_plate:
+      - {shape: frame, size: [0.064, 0.034], stroke: 0.0016, chamfer: 0.005, material: paint_amber}
+      - {shape: text, text: "TX-01", at: [0.0, 0.0045], height: 0.016, material: paint_white}
+      - {shape: rect, at: [0.0, -0.0095], size: [0.052, 0.0085], chamfer: 0.001, material: paint_white}
+      - {shape: text, text: "// PILOT SYSTEM", at: [0.0, -0.0095], height: 0.0056, layer: 1, material: armor}
+      - {shape: rect, at: [0.016, 0.0128], size: [0.020, 0.0014], material: paint_cyan}
+    trinity_mark:
+      - {shape: text, text: "TRINITY", at: [0.0, 0.0], height: 0.0145, spacing: 1.12, material: paint_amber}
+      - {shape: rect, at: [0.0, 0.0105], size: [0.062, 0.0012], material: paint_cyan}
+      - {shape: rect, at: [0.0, -0.0105], size: [0.062, 0.0012], material: paint_cyan}
+    no_step:
+      - {shape: stripes, at: [0.0, 0.0118], size: [0.058, 0.0058], count: 8, angle_deg: 35.0, material: paint_amber}
+      - {shape: text, text: "NO STEP", at: [0.0, 0.0], height: 0.0118, material: paint_white}
+      - {shape: stripes, at: [0.0, -0.0118], size: [0.058, 0.0058], count: 8, angle_deg: 35.0, material: paint_amber}
+    arm_02:
+      - {shape: frame, size: [0.052, 0.032], stroke: 0.0012, chamfer: 0.003, material: paint_white}
+      - {shape: text, text: "ARM-02", at: [-0.022, 0.0065], height: 0.0095, align: left, material: paint_white}
+      - {shape: text, text: "// SYSTEM LINK", at: [-0.022, -0.0015], height: 0.0042, align: left, material: paint_white}
+      - {shape: bars, text: "ARM02-LINK", at: [0.0, -0.0098], size: [0.042, 0.0045], material: paint_white}
+    pc_04:
+      - {shape: frame, size: [0.052, 0.032], stroke: 0.0012, chamfer: 0.003, material: paint_amber}
+      - {shape: text, text: "PC-04", at: [-0.022, 0.0060], height: 0.0105, align: left, material: paint_white}
+      - {shape: text, text: "// L-SHIELD", at: [-0.022, -0.0030], height: 0.0046, align: left, material: paint_white}
+      - {shape: rect, at: [-0.004, -0.0095], size: [0.036, 0.0013], material: paint_cyan}
+      - {shape: rect, at: [-0.010, -0.0118], size: [0.024, 0.0013], material: paint_cyan}
+    caution:
+      - {shape: stripes, at: [0.0, 0.0142], size: [0.050, 0.0050], count: 7, angle_deg: 35.0, material: paint_amber}
+      - {shape: text, text: "CAUTION", at: [0.0, 0.0040], height: 0.0090, material: paint_white}
+      - {shape: text, text: "// HIGH VOLTAGE", at: [0.0, -0.0050], height: 0.0045, material: paint_white}
+      - {shape: stripes, at: [0.0, -0.0138], size: [0.050, 0.0050], count: 7, angle_deg: 35.0, material: paint_amber}
+    batch_04:
+      - {shape: frame, size: [0.054, 0.026], stroke: 0.0011, chamfer: 0.002, material: paint_white}
+      - {shape: text, text: "TX-01-M // BATCH 04", at: [0.0, 0.0062], height: 0.0050, material: paint_white}
+      - {shape: bars, text: "TX01M-B04", at: [0.0, -0.0040], size: [0.044, 0.0080], material: paint_white}
+    warning:
+      - {shape: warning, at: [-0.027, 0.0005], size: [0.018, 0.016], stroke: 0.0019, material: paint_amber}
+      - {shape: text, text: "!", at: [-0.027, -0.0005], height: 0.0095, material: paint_amber}
+      - {shape: text, text: "WARNING", at: [0.008, 0.0035], height: 0.0085, material: paint_white}
+      - {shape: text, text: "DISCONNECT BEFORE SERVICE", at: [0.008, -0.0050], height: 0.0030, material: paint_white}
+    maintenance:
+      - {shape: frame, size: [0.060, 0.026], stroke: 0.0011, chamfer: 0.002, material: paint_white}
+      - {shape: text, text: "MAINTENANCE ACCESS", at: [0.0, 0.0040], height: 0.0050, material: paint_white}
+      - {shape: text, text: "// SYS-LINK 02", at: [-0.004, -0.0045], height: 0.0042, material: paint_white}
+      - {shape: stripes, at: [0.020, -0.0075], size: [0.012, 0.0035], count: 2, angle_deg: 35.0, material: paint_cyan}
+    heel_mark:
+      - {shape: text, text: "TX-01", at: [0.0, 0.0035], height: 0.0090, material: paint_white}
+      - {shape: text, text: "// NO STEP", at: [0.0, -0.0050], height: 0.0045, material: paint_amber}
+    temple_tag:
+      - {shape: frame, size: [0.034, 0.014], stroke: 0.0010, chamfer: 0.002, material: paint_amber}
+      - {shape: text, text: "TX-01", at: [0.0, 0.0], height: 0.0078, material: paint_white}
+    release:
+      - {shape: frame, size: [0.046, 0.026], stroke: 0.0012, chamfer: 0.002, material: paint_amber}
+      - {shape: text, text: "!", at: [-0.016, 0.0], height: 0.0140, material: paint_cyan}
+      - {shape: text, text: "EMERGENCY", at: [0.004, 0.0060], height: 0.0050, material: paint_white}
+      - {shape: text, text: "RELEASE", at: [0.004, 0.0000], height: 0.0050, material: paint_white}
+      - {shape: text, text: "// PULL", at: [0.004, -0.0062], height: 0.0045, material: paint_white}
+  placements:
+    - {name: decal_chest_tx01, design: tx01_plate, target: chest, view: front, at: [-0.104, 1.366], sides: [left]}
+    - {name: decal_chest_trinity, design: trinity_mark, target: chest, view: front, at: [-0.104, 1.363], sides: [right]}
+    - {name: decal_no_step, design: no_step, target: thigh_front, view: front, at: [-0.135, 0.760], sides: [right, left], calm: true}
+    - {name: decal_arm_02, design: arm_02, target: vambrace, view: front, at: [-0.296, 1.035], sides: [right]}
+    - {name: decal_pc_04, design: pc_04, target: vambrace, view: front, at: [-0.296, 1.035], sides: [left]}
+    - {name: decal_caution, design: caution, target: shin_plate, view: front, at: [-0.160, 0.330], sides: [right], calm: true}
+    - {name: decal_batch_04, design: batch_04, target: shin_plate, view: front, at: [-0.160, 0.330], sides: [left], calm: true}
+    - {name: decal_warning, design: warning, target: seat, view: back, at: [0.000, 0.932]}
+    - {name: decal_maintenance, design: maintenance, target: back_rib_1, view: back, at: [-0.099, 1.234], spin_deg: -6.0, sides: [left]}
+    - {name: decal_heel, design: heel_mark, target: boot, view: side, at: [0.025, 0.060], sides: [right, left], calm: true}
+    - {name: decal_temple, design: temple_tag, target: helmet_band, view: side, at: [0.088, 1.677], sides: [right, left]}
+    - {name: decal_release, design: release, target: belt_hip, view: side, at: [-0.035, 1.025], sides: [right]}
+
+# Hardware (joints_color_v2, components_color_v2, back_torso_color_v2): small machined parts set flat on
+# a chain's surface at [u, v] points of an orthographic view (like the panels), raised by `lift` (a plate's
+# gap + thickness puts them on its face), or round a ring (a pivot disc's bolts; tilt turns the ring's
+# +z, the way the parts face). kinds: stacked prisms [sides, rx, ry, cx, cy, z0, z1] (4 sides: a
+# rectangle). tubes: pistons, rods and cables swept through points; a piston across a joint is a body
+# on one segment and a rod on the other, so it telescopes when the joint bends. All visual only.
+hardware:
+  kinds:
+    # a bolt's washer is seated 1.2 mm into its spot face: flat on a curved plate, its rim never stands off it
+    hex_bolt: [[24, 0.0050, 0.0050, 0.0, 0.0, -0.0012, 0.0008], [6, 0.0034, 0.0034, 0.0, 0.0, 0.0008, 0.0034]]
+    small_bolt: [[24, 0.0033, 0.0033, 0.0, 0.0, -0.0012, 0.0006], [6, 0.0023, 0.0023, 0.0, 0.0, 0.0006, 0.0024]]
+    disc_cap: [[32, 0.0105, 0.0105, 0.0, 0.0, 0.0, 0.0025], [32, 0.0062, 0.0062, 0.0, 0.0, 0.0025, 0.0045]]
+    tick: [[4, 0.0036, 0.0011, 0.0, 0.0, 0.0, 0.0014]]
+    latch: [[4, 0.0065, 0.0040, 0.0, 0.0, 0.0, 0.0030], [4, 0.0042, 0.0014, 0.0, 0.0018, 0.0030, 0.0046]]
+    buckle: [[4, 0.0200, 0.0160, 0.0, 0.0, 0.0, 0.0040], [32, 0.0110, 0.0110, 0.0, 0.0, 0.0040, 0.0075], [32, 0.0060, 0.0060, 0.0, 0.0, 0.0075, 0.0095]]
+    grille: [[4, 0.0250, 0.0170, 0.0, 0.0, 0.0, 0.0010],
+             [4, 0.0270, 0.0025, 0.0, 0.0165, 0.0, 0.0045], [4, 0.0270, 0.0025, 0.0, -0.0165, 0.0, 0.0045],
+             [4, 0.0025, 0.0190, -0.0245, 0.0, 0.0, 0.0045], [4, 0.0025, 0.0190, 0.0245, 0.0, 0.0, 0.0045],
+             [4, 0.0220, 0.0013, 0.0, -0.0100, 0.0, 0.0030], [4, 0.0220, 0.0013, 0.0, -0.0050, 0.0, 0.0030],
+             [4, 0.0220, 0.0013, 0.0, 0.0000, 0.0, 0.0030], [4, 0.0220, 0.0013, 0.0, 0.0050, 0.0, 0.0030],
+             [4, 0.0220, 0.0013, 0.0, 0.0100, 0.0, 0.0030]]
+    slit: [[4, 0.0090, 0.0017, 0.0, 0.0, 0.0, 0.0022]]
+    grille_large: [[4, 0.0400, 0.0320, 0.0, 0.0, 0.0, 0.0012], [4, 0.0420, 0.0028, 0.0, 0.0310, 0.0, 0.0050], [4, 0.0420, 0.0028, 0.0, -0.0310, 0.0, 0.0050], [4, 0.0028, 0.0340, -0.0400, 0.0, 0.0, 0.0050], [4, 0.0028, 0.0340, 0.0400, 0.0, 0.0, 0.0050], [4, 0.037, 0.0013, 0.0, -0.0240, 0.0, 0.0034], [4, 0.037, 0.0013, 0.0, -0.0160, 0.0, 0.0034], [4, 0.037, 0.0013, 0.0, -0.0080, 0.0, 0.0034], [4, 0.037, 0.0013, 0.0, 0.0000, 0.0, 0.0034], [4, 0.037, 0.0013, 0.0, 0.0080, 0.0, 0.0034], [4, 0.037, 0.0013, 0.0, 0.0160, 0.0, 0.0034], [4, 0.037, 0.0013, 0.0, 0.0240, 0.0, 0.0034]]
+    slats: [[4, 0.017, 0.0013, 0.0, -0.0120, 0.0, 0.003], [4, 0.017, 0.0013, 0.0, -0.0040, 0.0, 0.003], [4, 0.017, 0.0013, 0.0, 0.0040, 0.0, 0.003], [4, 0.017, 0.0013, 0.0, 0.0120, 0.0, 0.003]]
+    slot_wide: [[4, 0.0180, 0.0030, 0.0, 0.0, 0.0, 0.0022]]
+    tread_bar: [[4, 0.0640, 0.0070, 0.0, 0.0, 0.0, 0.0100]]
+    tread_end: [[4, 0.0470, 0.0070, 0.0, 0.0, 0.0, 0.0100]]
+    ridge: [[4, 0.0200, 0.0030, 0.0, 0.0, 0.0, 0.0040]]
+    knuckle: [[4, 0.0060, 0.0098, 0.0, 0.0, 0.0, 0.0050], [4, 0.0038, 0.0080, 0.0, 0.0, 0.0050, 0.0075]]
+    coupler: [[32, 0.0130, 0.0130, 0.0, 0.0, 0.0, 0.0030], [32, 0.0090, 0.0090, 0.0, 0.0, 0.0030, 0.0050], [4, 0.0075, 0.0012, 0.0, 0.0, 0.0050, 0.0062]]
+  placements:
+    - {name: shoulder_disc_bolts, kind: hex_bolt, segment: upper_arm_r, material: gunmetal, mirror: true, chain: arm, ring: {at: [-0.110, 0.000, -0.045], tilt: [0.0, -90.0, 0.0], radius: 0.067, count: 4, phase_deg: 45.0}}
+    # the shoulder shells' fasteners (turnaround_v1: at the mid shell's corners and down the flank's inner edge)
+    - {name: shoulder_mid_bolts, kind: hex_bolt, chain: arm, segment: upper_arm_r, view: front, sits_on: shoulder_mid, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[0.010, -0.014], [0.002, -0.066], [-0.015, -0.070]]}
+    - {name: shoulder_flank_bolts, kind: hex_bolt, chain: arm, segment: upper_arm_r, view: front, sits_on: shoulder_flank, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.036, -0.084], [-0.046, -0.108]]}
+    - {name: shoulder_mid_bolts_back, kind: hex_bolt, chain: arm, segment: upper_arm_r, view: back, sits_on: shoulder_mid_back, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[0.010, -0.014], [0.002, -0.066], [-0.018, -0.066]]}
+    - {name: shoulder_flank_bolts_back, kind: hex_bolt, chain: arm, segment: upper_arm_r, view: back, sits_on: shoulder_flank_back, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.037, -0.084], [-0.046, -0.108]]}
+    - {name: elbow_disc_bolts, kind: small_bolt, segment: upper_arm_r, material: gunmetal, mirror: true, chain: arm, ring: {seat: {chain: arm, deg: 90.0, lift: 0.0190, reach: 0.025}, at: [-0.062, 0.000, -0.290], tilt: [0.0, -90.0, 0.0], radius: 0.0175, count: 6, phase_deg: 0.0}}
+    - {name: elbow_disc_cap, kind: disc_cap, segment: upper_arm_r, material: gunmetal, mirror: true, chain: arm, ring: {seat: {chain: arm, deg: 90.0, lift: 0.0190, reach: 0.025}, at: [-0.062, 0.000, -0.290], tilt: [0.0, -90.0, 0.0], radius: 0.0, count: 1, phase_deg: 0.0}}
+    - {name: hip_disc_bolts, kind: small_bolt, segment: thigh_r, material: gunmetal, mirror: true, ring: {seat: {chain: leg, deg: 90.0, lift: 0.000, reach: 0.032}, at: [-0.248, 0.000, 0.880], tilt: [0.0, -90.0, 0.0], radius: 0.022, count: 5, phase_deg: 0.0}}
+    - {name: hip_disc_cap, kind: disc_cap, segment: thigh_r, material: gunmetal, mirror: true, ring: {seat: {chain: leg, deg: 90.0, lift: 0.000, reach: 0.032}, at: [-0.248, 0.000, 0.880], tilt: [0.0, -90.0, 0.0], radius: 0.0, count: 1, phase_deg: 0.0}}
+    - {name: knee_disc_bolts, kind: small_bolt, segment: shin_r, material: gunmetal, mirror: true, ring: {seat: {chain: leg, deg: 90.0, lift: 0.007, reach: 0.028}, at: [-0.234, 0.000, 0.505], tilt: [0.0, -90.0, 0.0], radius: 0.0195, count: 6, phase_deg: 0.0}}
+    - {name: knee_disc_cap, kind: disc_cap, segment: shin_r, material: gunmetal, mirror: true, ring: {seat: {chain: leg, deg: 90.0, lift: 0.007, reach: 0.028}, at: [-0.234, 0.000, 0.505], tilt: [0.0, -90.0, 0.0], radius: 0.0, count: 1, phase_deg: 0.0}}
+    - {name: ankle_disc_bolts, kind: small_bolt, segment: boot_r, material: gunmetal, mirror: true, ring: {at: [-0.260, 0.004, 0.120], tilt: [0.0, -90.0, 0.0], radius: 0.0175, count: 6, phase_deg: 0.0}}
+    - {name: ankle_disc_cap, kind: disc_cap, segment: boot_r, material: gunmetal, mirror: true, ring: {at: [-0.260, 0.004, 0.120], tilt: [0.0, -90.0, 0.0], radius: 0.0, count: 1, phase_deg: 0.0}}
+    - {name: temple_ticks, kind: tick, segment: head, material: gunmetal, mirror: true, ring: {at: [-0.116, 0.026, 1.665], tilt: [0.0, -90.0, 0.0], radius: 0.024, count: 2, phase_deg: 55.0}}
+    - {name: vambrace_bolts, kind: small_bolt, chain: arm, segment: forearm_r, view: front, sits_on: vambrace, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.026, -0.374], [0.022, -0.374], [-0.020, -0.470], [0.018, -0.470]]}
+    - {name: pectoral_bolts, kind: hex_bolt, chain: torso, segment: torso, view: front, sits_on: chest, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.136, 1.424], [-0.112, 1.342]]}
+    - {name: rib_bolts, kind: small_bolt, chain: torso, segment: torso, view: side, sits_on: rib_side, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.044, 1.236]]}
+    - {name: belt_buckle, kind: buckle, chain: torso, segment: torso, view: front, sits_on: buckle, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: false, at: [[0.000, 0.955]]}
+    - {name: belt_latches, kind: latch, chain: torso, segment: torso, view: front, sits_on: belt_front, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.095, 1.004]]}
+    - {name: quad_bolts, kind: hex_bolt, chain: leg, segment: thigh_r, view: front, sits_on: thigh_front, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.165, 0.852], [-0.108, 0.852]], calm: true}
+    - {name: shin_bolts, kind: hex_bolt, chain: leg, segment: shin_r, view: front, sits_on: shin_plate, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.192, 0.432], [-0.130, 0.432]], calm: true}
+    - {name: helmet_cheek_bolts, kind: small_bolt, chain: helmet, segment: head, view: side, sits_on: cheek_guard, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.060, 1.586], [-0.026, 1.582]]}
+    - {name: back_grilles, kind: grille_large, chain: torso, segment: torso, view: back, sits_on: back_wing, lift: 0.0, spin_deg: -18.0, material: gunmetal, mirror: true, at: [[-0.111, 1.311]]}
+    - {name: back_vent_slats, kind: slats, chain: torso, segment: torso, view: back, sits_on: back_wing, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.131, 1.443]]}
+    - {name: back_slits_high, kind: slit, chain: torso, segment: torso, view: back, sits_on: back_housing, lift: 0.0, spin_deg: 90.0, material: glow_cyan, mirror: true, at: [[-0.022, 1.445]]}
+    - {name: back_slits_wing, kind: slit, chain: torso, segment: torso, view: back, sits_on: back_wing, lift: 0.0, spin_deg: 55.0, material: glow_cyan, mirror: true, at: [[-0.130, 1.380], [-0.078, 1.345]]}
+    - {name: back_slit_low, kind: slot_wide, chain: torso, segment: torso, view: back, sits_on: housing_tab, lift: 0.0, spin_deg: 0.0, material: glow_cyan, mirror: false, at: [[0.000, 1.297]]}
+    - {name: back_wing_bolts, kind: small_bolt, chain: torso, segment: torso, view: back, sits_on: back_wing, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.090, 1.453], [-0.115, 1.294]]}
+    - {name: back_shield_bolts, kind: small_bolt, chain: torso, segment: torso, view: back, sits_on: back_housing, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.046, 1.452], [-0.034, 1.345]]}
+    - {name: lumbar_bolts, kind: small_bolt, chain: torso, segment: torso, view: back, sits_on: seat, lift: 0.0, spin_deg: 0.0, material: gunmetal, mirror: true, at: [[-0.080, 0.962], [-0.056, 0.898]]}
+    # boots: tread bars under the sole (their gaps read as deep tread from the side), Achilles ridges up the heel
+    # none under the boot thruster's exit: its zone (nozzle_zones) is the flat sole, 10 mm off the floor
+    - {name: boot_tread, kind: tread_bar, segment: boot_r, material: gunmetal, mirror: true, spots: {tilt: [0.0, 0.0, 0.0], at: [[-0.2215, -0.213, 0.0], [-0.2215, -0.190, 0.0], [-0.2215, -0.167, 0.0], [-0.2215, -0.144, 0.0], [-0.2215, -0.121, 0.0], [-0.2215, -0.098, 0.0], [-0.2215, -0.075, 0.0]]}}
+    - {name: boot_tread_ends, kind: tread_end, segment: boot_r, material: gunmetal, mirror: true, spots: {tilt: [0.0, 0.0, 0.0], at: [[-0.2215, -0.236, 0.0], [-0.2215, 0.078, 0.0]]}}
+    - {name: achilles_ridges, kind: ridge, segment: boot_r, material: gunmetal, mirror: true, spots: {tilt: [-90.0, 0.0, 0.0], at: [[-0.1895, 0.0632, 0.116], [-0.1895, 0.0546, 0.132], [-0.1895, 0.0570, 0.148]]}}
+    # hands: a knuckle guard over each finger's base, a power coupler on the back of the wrist (arm frame, -x out of the back of the hand)
+    - {name: knuckle_guards, kind: knuckle, segment: forearm_r, material: armor, mirror: true, chain: arm, spots: {tilt: [0.0, -90.0, 0.0], at: [[-0.026, -0.030, -0.632], [-0.026, -0.010, -0.634], [-0.026, 0.010, -0.632], [-0.025, 0.028, -0.627]]}}
+    - {name: wrist_coupler, kind: coupler, segment: forearm_r, material: gunmetal, mirror: true, chain: arm, spots: {tilt: [0.0, -90.0, 0.0], at: [[-0.034, 0.000, -0.530]]}}
+  tubes:
+    # elbow (joints_color_v2): a micro-hydraulic piston down the back of the joint, a braided conduit beside it.
+    # Each runs a set distance outside the body's surface (computed from the chain) so the body never swallows it.
+    - {name: elbow_piston_body, segment: upper_arm_r, material: gunmetal, chain: arm, radius: 0.0070, mirror: true, points: [[-0.040, 0.050, -0.238], [-0.041, 0.051, -0.300]]}
+    - {name: elbow_piston_rod, segment: forearm_r, material: gunmetal, chain: arm, radius: 0.0034, mirror: true, points: [[-0.041, 0.051, -0.292], [-0.043, 0.052, -0.352]]}
+    - {name: elbow_conduit, segment: upper_arm_r, material: undersuit, chain: arm, radius: 0.0030, facets: 10, mirror: true, points: [[-0.0156, 0.0514, -0.222], [-0.0166, 0.0593, -0.268], [-0.0174, 0.0605, -0.312], [-0.017, 0.0524, -0.342]]}
+    # knee: an actuator behind the pivot disc, a cable harness bowing past it
+    - {name: knee_piston_body, segment: thigh_r, material: gunmetal, radius: 0.0080, mirror: true, points: [[-0.189, 0.080, 0.612], [-0.194, 0.079, 0.515]]}
+    - {name: knee_piston_rod, segment: shin_r, material: gunmetal, radius: 0.0040, mirror: true, points: [[-0.194, 0.079, 0.525], [-0.199, 0.078, 0.438]]}
+    - {name: knee_harness, segment: shin_r, material: undersuit, radius: 0.0028, facets: 10, mirror: true, points: [[-0.204, 0.0602, 0.600], [-0.2077, 0.0559, 0.540], [-0.2126, 0.0569, 0.470], [-0.2139, 0.0616, 0.420]]}
+
+# Hairline light lines, recessed between the undersuit and the plates.
+seams:
+  gap: 0.0025
+  thickness: 0.0022
+  material: glow_white         # a line may name its own (the accent hairlines)
+  lines:
+    # the central light spine: 11 recessed white bars between the ab rows (materials_v1, panel_map_v1)
+    - {chain: torso, segment: torso, z: [1.0100, 1.0210], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.0265, 1.0375], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.0430, 1.0540], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.0595, 1.0705], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.0760, 1.0870], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.0925, 1.1035], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.1090, 1.1200], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.1255, 1.1365], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.1420, 1.1530], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.1585, 1.1695], deg: [-2.2, 2.2]}
+    - {chain: torso, segment: torso, z: [1.1750, 1.1860], deg: [-2.2, 2.2]}
+    # under-chest slits, beside the lower-chest band
+    - {chain: torso, segment: torso, z: [1.258, 1.264], deg: [20, 66], skew: -0.010, mirror: true}
+    # flank seams
+    - {chain: torso, segment: torso, z: [1.010, 1.200], deg: [44, 46.5], mirror: true}
+    - {chain: leg, segment: thigh_r, z: [0.600, 0.860], deg: [58, 61], mirror: true}
+    # amber-gold accent hairlines
+    - {chain: torso, segment: torso, z: [1.010, 1.190], deg: [41, 42.5], material: accent, mirror: true}
+    - {chain: torso, segment: torso, z: [1.244, 1.250], deg: [70, 96], skew: -0.016, material: accent, mirror: true}
+
+# The Trinity Delta: stepped triangular frames sinking into the sternum, a light at the bottom.
+delta:
+  segment: torso
+  centre: [0.0, 1.365]           # x, z (panel_map_v1 front: 1.365); its front plane is flush with the chest plate's face (flush_with)
+  # The front plane is the plate's face behind the Delta's outer rim (rim_samples per side, both twins), fitted as
+  # a plane (tilted with the chest, through the median rim point): the Delta follows the plate's fit and its lean.
+  # Upright and read at one point ((-0.070, 1.365)), its top stood out of the side outline where the chest leans back.
+  flush_with: {part: chest, rim_samples: 16}
+  sides: 3
+  phase_deg: 90.0                # a vertex straight up
+  steps:                         # outer radius, inner radius, how far back it starts, depth, material
+    - [0.060, 0.049, -0.010, 0.050, armor]     # deep enough to reach back to the bodysuit
+    - [0.049, 0.039, -0.002, 0.042, gunmetal]
+    - [0.039, 0.030, 0.008, 0.032, armor]
+  core: [0.030, 0.006, 0.010, glow_cyan]   # radius, how far back, depth, material (6 mm: clear of the fitted sternum)
+  core_clearance_m: 0.002          # the core's face stands at least this clear of the body behind it (design refuses less)
+
+# Machined details that are not body chains: lofts through [z, half_width, half_depth, cx, cy] rings.
+# `chain` places a piece in that chain's frame (origin and pose); otherwise it is in suit coordinates.
+# The boot thrusters (suit spec) drop in under the soles later: nothing but the boot's shell and sole may lie in
+# their keep-out cylinders (exit radius plus thruster_keep_out's margin) between the exit and the floor.
+nozzle_zones: {thrusters: [boot_l, boot_r], housing: [boot_l, boot_r, boot_sole]}
+
+# A decal or a seated fastener lies on a calm face (design.calm): rays over its footprint, a grid of grid points
+# (text sized at text_em of its height per character, the build font's advance), all land on its part and fit a
+# smooth patch to within max_relief_m. A rim, chamfer or groove under it departs by millimetres; a plate's curve
+# by a fraction of one. required_segments: every decal and seated fastener on a part of these segments must ask
+# (`calm: true`), or the design is refused (Block 4C on: the legs; the helmet joins in Block 4D). Elsewhere it is
+# opt-in: the signed-off upper body has items over rims (back_wing_bolts 4.4 mm, decal_release 3.8 mm), left as
+# approved until Step 9's micro-detail pass.
+calm_faces: {grid: [7, 5], max_relief_m: 0.0006, text_em: 0.62, required_segments: [thigh, shin, boot]}
+
+pieces:
+  # Boots (components_color_v2), drawn to the sheets (Block 4C): each ring's width and centre from the front and back
+  # sheets' outline at its height (their mean), its depth and centre from the side sheet's with the scoring pose's slide
+  # undone (the rig's frame): 33 cm long, from 245 mm in front of the ankle to 86 mm behind it, 15-19 cm wide at the
+  # welt, a 45-degree instep, the collar 13 cm wide. A gunmetal sole with tread bars under it (hardware) clear of the
+  # boot thruster's zone (nozzle_zones), a toe cap, an instep plate with a gold strip at its foot, the collar. The
+  # ankle and sole joints never move; the physics' collision box (suit spec) spans this sole's floor footprint (step 4a).
+  - {name: boot, segment: boot_r, material: armor, n: 3.4, facets: 18, mirror: true, rings: [
+      [0.030, 0.0860, 0.1560, -0.2138, -0.0785], [0.050, 0.0913, 0.1595, -0.2128, -0.0765], [0.065, 0.0870, 0.1505, -0.2095, -0.0745],
+      [0.080, 0.0798, 0.1295, -0.2058, -0.0545], [0.095, 0.0745, 0.1085, -0.1980, -0.0365], [0.110, 0.0715, 0.1025, -0.1920, -0.0345],
+      [0.125, 0.0705, 0.0895, -0.1895, -0.0335], [0.140, 0.0680, 0.0795, -0.1895, -0.0265], [0.155, 0.0658, 0.0775, -0.1893, -0.0165],
+      [0.180, 0.0600, 0.0740, -0.1870, -0.0200]]}
+  - {name: boot_sole, segment: boot_r, material: gunmetal, n: 3.4, facets: 18, mirror: true, rings: [
+      [0.010, 0.0830, 0.1655, -0.2215, -0.0795], [0.040, 0.0940, 0.1640, -0.2138, -0.0785]]}
+  - {name: toe_cap, segment: boot_r, material: gunmetal, n: 3.0, facets: 12, mirror: true, rings: [
+      [0.030, 0.0870, 0.044, -0.2138, -0.202], [0.056, 0.0905, 0.044, -0.2125, -0.200], [0.074, 0.0660, 0.030, -0.2070, -0.188]]}
+  # The instep plate follows the boot's concave instep (22 degrees at the toe, 48 up to the collar): tilted to its
+  # 37-degree chord, each ring dropped onto the boot along the plate's normal (cy, 1 mm embedded), so no part of it
+  # stands off the boot (a straight 45-degree plate stood up to 13 mm off it, a sliver in the side view).
+  - {name: instep_plate, segment: boot_r, material: armor, n: 4.0, facets: 12, mirror: true, tilt: [-53.0, 0.0, 0.0],
+     at: [-0.200, -0.176, 0.084], rings: [[0.000, 0.050, 0.005, 0.0, -0.0027], [0.015, 0.0485, 0.005, 0.0, 0.0016],
+                                          [0.030, 0.047, 0.005, 0.0, 0.0058], [0.045, 0.0455, 0.005, 0.0, 0.0004],
+                                          [0.060, 0.044, 0.005, 0.0, -0.0030]]}
+  - {name: instep_trim, segment: boot_r, material: accent, n: 4.0, facets: 12, mirror: true, tilt: [-53.0, 0.0, 0.0],
+     at: [-0.200, -0.176, 0.084], rings: [[-0.004, 0.050, 0.0055, 0.0, -0.0027], [0.000, 0.050, 0.0055, 0.0, -0.0027]]}
+  - {name: boot_collar, segment: boot_r, material: gunmetal, n: 3.0, facets: 18, mirror: true, rings: [
+      [0.170, 0.0633, 0.0810, -0.1868, -0.0200], [0.215, 0.0583, 0.0705, -0.1818, -0.0195]]}
+  # Block 4C: the ankle collar's gold line, round the boot cuff below the shin flank's foot (z 0.200): the boot collar's
+  # own rings at these heights, 1.2 mm proud. Behind, it runs inside calf_low, whose collar line meets it at the plate's sides.
+  - {name: boot_cuff_line, segment: boot_r, material: accent, n: 3.0, facets: 18, mirror: true, rings: [
+      [0.1905, 0.0623, 0.0788, -0.1858, -0.0199], [0.1935, 0.0620, 0.0781, -0.1855, -0.0198]]}
+  # Pivot discs (joints_v1): machined gunmetal drums on the joint axes, their rims facing out.
+  # Block 4C: each drum is set into a recess, its outer face flush with what draws the leg's outline there (the
+  # front and back sheets): 5 mm proud of the bare knee (the sheet's outline stands 7-9 mm off it), 3 mm on its inner
+  # side, 2 mm over the hip plate's face (14 mm off the body), and the boot's own side at the ankle. What lies inside
+  # the leg, the plate or the boot is the recess (fit.seated); nothing stands out past the outline.
+  # seat: {chain, deg, lift, reach} sits a disc on its chain's surface: `at` is moved along the outline's outward
+  # normal at deg (0 front, +90 the suit's right) to lift out from the outermost surface within reach above or
+  # below (the drum's radius: it clears the body across its face), so it follows the body's shape. A disc's
+  # bolts and cap carry the same seat, so they stay on it. lift is to the disc's centre: its body-side ring's
+  # axial offset plus 0.5 mm clearance (knee outer 0.010 + 0.0005), so the drum neither floats free nor sinks;
+  # the bolts sit on its outer face (0.0105 + 0.012). The inner drum is set 1 mm into the knee's fabric
+  # (0.008 - 0.001), as the elbow's is into its sleeve (fit.seated): seen from the front it meets the knee.
+  # tilt [0, 90, 0] turns a piece's axis across the suit; its narrow end faces the outside.
+  - {name: knee_disc_outer, segment: shin_r, material: gunmetal, n: 2.0, facets: 24, mirror: true, tilt: [0.0, 90.0, 0.0],
+     seat: {chain: leg, deg: 90.0, lift: -0.005, reach: 0.028}, at: [-0.222, 0.000, 0.505], rings: [[-0.012, 0.020, 0.020, 0.0, 0.0], [-0.006, 0.028, 0.028, 0.0, 0.0], [0.010, 0.028, 0.028, 0.0, 0.0]]}
+  - {name: knee_disc_inner, segment: shin_r, material: gunmetal, n: 2.0, facets: 24, mirror: true, tilt: [0.0, 90.0, 0.0],
+     seat: {chain: leg, deg: -90.0, lift: -0.007, reach: 0.022}, at: [-0.082, 0.000, 0.505], rings: [[-0.008, 0.022, 0.022, 0.0, 0.0], [0.006, 0.022, 0.022, 0.0, 0.0], [0.010, 0.016, 0.016, 0.0, 0.0]]}
+  - {name: ankle_disc, segment: boot_r, material: gunmetal, n: 2.0, facets: 24, mirror: true, tilt: [0.0, 90.0, 0.0],
+     at: [-0.250, 0.004, 0.120], rings: [[-0.010, 0.018, 0.018, 0.0, 0.0], [-0.004, 0.025, 0.025, 0.0, 0.0], [0.012, 0.025, 0.025, 0.0, 0.0]]}
+  - {name: elbow_disc, segment: upper_arm_r, material: gunmetal, n: 2.0, facets: 24, mirror: true, chain: arm, tilt: [0.0, 90.0, 0.0],
+     seat: {chain: arm, deg: 90.0, lift: 0.0070, reach: 0.025}, at: [-0.050, 0.000, -0.290], rings: [[-0.012, 0.018, 0.018, 0.0, 0.0], [-0.006, 0.025, 0.025, 0.0, 0.0], [0.008, 0.025, 0.025, 0.0, 0.0]]}
+  - {name: temple_puck, segment: head, material: gunmetal, n: 2.0, facets: 36, mirror: true, tilt: [0.0, 90.0, 0.0],
+     at: [-0.100, 0.026, 1.665], rings: [[-0.016, 0.032, 0.032, 0.0, 0.0], [-0.012, 0.030, 0.030, 0.0, 0.0], [-0.010, 0.036, 0.036, 0.0, 0.0],
+                                       [-0.004, 0.040, 0.040, 0.0, 0.0], [0.012, 0.040, 0.040, 0.0, 0.0]]}
+  - {name: pauldron_cap, segment: upper_arm_r, material: armor, n: 3.2, facets: 24, mirror: true, chain: arm, rings: [
+      [0.000, 0.078, 0.078, -0.015, 0.0], [0.040, 0.074, 0.074, -0.013, 0.0], [0.064, 0.057, 0.059, -0.009, 0.0], [0.077, 0.028, 0.032, -0.005, 0.0]]}
+  # The pauldron's side shield (back_torso_color_v2 left side, components_color_v2): a boxy armour plate on
+  # the shoulder pivot, a gold inlay, and a raised inner plate whose edge leaves the inlay as a hairline.
+  - {name: shoulder_disc, segment: upper_arm_r, material: armor, n: 3.0, facets: 16, mirror: true, chain: arm, tilt: [0.0, 90.0, 0.0],
+     at: [-0.096, 0.000, -0.045], rings: [[0.010, 0.080, 0.080, 0.0, 0.0], [-0.006, 0.080, 0.080, 0.0, 0.0], [-0.012, 0.074, 0.074, 0.0, 0.0], [-0.014, 0.066, 0.066, 0.0, 0.0]]}
+  - {name: shoulder_inlay, segment: upper_arm_r, material: accent, n: 3.0, facets: 16, mirror: true, chain: arm, tilt: [0.0, 90.0, 0.0],
+     at: [-0.096, 0.000, -0.045], rings: [[-0.012, 0.054, 0.054, 0.0, 0.0], [-0.0165, 0.054, 0.054, 0.0, 0.0]]}
+  - {name: shoulder_plate, segment: upper_arm_r, material: armor, n: 3.0, facets: 16, mirror: true, chain: arm, tilt: [0.0, 90.0, 0.0],
+     at: [-0.096, 0.000, -0.045], rings: [[-0.012, 0.050, 0.050, 0.0, 0.0], [-0.020, 0.050, 0.050, 0.0, 0.0], [-0.023, 0.044, 0.044, 0.0, 0.0]]}
+  # a small pivot disc on each hip (side_views_v1).
+  - {name: hip_disc, segment: thigh_r, material: gunmetal, n: 2.0, facets: 24, mirror: true, tilt: [0.0, 90.0, 0.0],
+     seat: {chain: leg, deg: 90.0, lift: -0.010, reach: 0.032}, at: [-0.236, 0.000, 0.880], rings: [[-0.012, 0.022, 0.022, 0.0, 0.0], [-0.006, 0.032, 0.032, 0.0, 0.0], [0.010, 0.032, 0.032, 0.0, 0.0]]}
+  # Hand (components_color_v2): a palm 5 cm thick, an armour plate over the back of the hand with a gold
+  # bar near the wrist, and the palm thruster.
+  - {name: palm, segment: forearm_r, material: armor, n: 2.6, facets: 20, mirror: true, chain: arm, rings: [
+      [-0.512, 0.026, 0.036, 0.0, 0.0], [-0.548, 0.028, 0.046, 0.0, -0.001], [-0.598, 0.028, 0.052, 0.0, -0.002],
+      [-0.628, 0.024, 0.050, 0.0, -0.002], [-0.642, 0.016, 0.044, 0.0, -0.002]]}
+  - {name: dorsal_plate, segment: forearm_r, material: armor, n: 3.0, facets: 16, mirror: true, chain: arm, rings: [
+      [-0.546, 0.0035, 0.030, -0.029, -0.001], [-0.590, 0.0035, 0.044, -0.029, -0.002], [-0.622, 0.0035, 0.046, -0.026, -0.002]]}
+  - {name: dorsal_trim, segment: forearm_r, material: accent, n: 4.0, facets: 16, mirror: true, chain: arm, rings: [
+      [-0.556, 0.0012, 0.018, -0.0330, -0.001], [-0.560, 0.0012, 0.018, -0.0330, -0.001]]}
+  - {name: palm_thruster, segment: forearm_r, material: glow_cyan, n: 2.0, facets: 20, mirror: true, chain: arm,
+     tilt: [0.0, 90.0, 0.0], at: [0.030, 0.0, -0.598], rings: [[-0.002, 0.016, 0.016, 0.0, 0.0], [0.002, 0.016, 0.016, 0.0, 0.0]]}
+
+# Hands: each digit a chain of armoured bones in its arm chain's frame (x toward the palm, y
+# across the hand from the thumb side, z down the arm). A digit leaves `base` down the arm,
+# splayed about x by splay_deg; each bone [length, half_width, half_thickness, curl_deg]
+# curls toward the palm at its own joint, so a relaxed hand is a few numbers. Bones narrow
+# to end_scale over end_share of their length at each end; a glove joint ball of joint_scale
+# times the bone's smaller half size sits at every joint.
+hands:
+  - name: hand
+    chain: arm
+    segment: forearm_r
+    mirror: true
+    facets: 14
+    n: 2.6
+    end_share: 0.18
+    end_scale: 0.80
+    joint_scale: 0.92
+    joint_material: undersuit
+    plate: {material: armor, length_share: 0.70, width_scale: 0.85, thickness: 0.003, embed: 0.001}   # a plate on each bone's back
+    digits:
+      - {name: index, material: gunmetal, base: [0.0, -0.030, -0.636], splay_deg: -5.0, bones: [
+          [0.042, 0.0121, 0.0130, 9.0], [0.026, 0.0112, 0.0119, 16.0], [0.020, 0.0100, 0.0105, 11.0]]}
+      - {name: middle, material: gunmetal, base: [0.0, -0.010, -0.638], splay_deg: -1.0, bones: [
+          [0.046, 0.0124, 0.0132, 11.0], [0.029, 0.0115, 0.0121, 18.0], [0.021, 0.0103, 0.0108, 12.0]]}
+      - {name: ring, material: gunmetal, base: [0.0, 0.010, -0.636], splay_deg: 3.0, bones: [
+          [0.043, 0.0119, 0.0127, 13.0], [0.027, 0.0109, 0.0116, 20.0], [0.020, 0.0097, 0.0104, 13.0]]}
+      - {name: little, material: gunmetal, base: [0.0, 0.028, -0.630], splay_deg: 8.0, bones: [
+          [0.034, 0.0103, 0.0111, 16.0], [0.021, 0.0095, 0.0101, 22.0], [0.017, 0.0086, 0.0092, 14.0]]}
+      - {name: thumb, material: gunmetal, base: [0.016, -0.034, -0.570], splay_deg: -11.0, bones: [
+          [0.032, 0.0140, 0.0132, 12.0], [0.027, 0.0127, 0.0119, 9.0], [0.021, 0.0113, 0.0105, 7.0]]}
+
+# The armature Unity animates: one bone per body segment (the physics model's segments),
+# from joint to joint on a chain. Every part moves rigidly with its segment's bone.
+rig:
+  - {bone: torso, chain: torso, head: pelvis, tail: neck_base}
+  - {bone: head, chain: helmet, head: chin, tail: crown}
+  - {bone: thigh_r, chain: leg, head: hip, tail: knee, mirror: true}
+  - {bone: shin_r, chain: leg, head: knee, tail: ankle, mirror: true}
+  - {bone: boot_r, chain: leg, head: ankle, tail: sole, mirror: true}
+  - {bone: upper_arm_r, chain: arm, head: shoulder, tail: elbow, mirror: true}
+  - {bone: forearm_r, chain: arm, head: elbow, tail: fingertips, mirror: true}
+# The bones themselves (where they run and which is whose parent) are the suit spec's skeleton (decision D1):
+# the look only proves its chains meet them. Each bone's chain centres at its head and tail must lie within
+# rig_fit_m of the skeleton's joints (at the nominal height), or the build refuses: the plates would sit on a
+# body the physics does not fly.
+rig_fit_m: 0.0001
+
+# Physically based materials. A colour is linear RGB [r, g, b] or "#RRGGBB" display (sRGB) hex.
+# Each has a procedural surface the bake turns into texture maps: pattern_period_m is the pattern's
+# real repeat length on the suit; pattern_depth is the bump strength; smudge varies roughness by
+# that share (roughness 0.35 with smudge 0.26 spans 0.26-0.44) over surface.smudge_period_m;
+# wear exposes the metal under the finish on convex edges (amount is the most an edge shows).
+# anisotropic stretches highlights along the brushed grain; ior is the dielectric's index.
+# emission makes it glow: its colour at its strength (design.glow shares one ceiling strength).
+# The look is the 2026-12-16 concept: satin black armour, never gold; cool white and cyan light.
+materials:
+  # undersuit: matte dark charcoal carbon-fibre weave, recessed under the plates
+  undersuit:   {color: "#131415", metallic: 0.0, roughness: 0.66, coat: 0.0, specular: 0.4, pattern: weave, pattern_period_m: 0.005, pattern_depth: 0.55,
+                smudge: 0.09}
+  # armor (materials_photo_v2 1-2): smooth anodized matte-satin charcoal-black metal, no clear coat; its roughness
+  # breaks up across roughness_range (handling marks over a fine grain: surface.breakup_*), so a broad plate never
+  # holds one even sheen; worn edges and sparse micro-scratches, cut a hair into it, show bright bare metal.
+  # roughness is the range's middle, for MuJoCo's single value.
+  armor:       {color: [0.022, 0.022, 0.023], metallic: 0.35, roughness: 0.36, roughness_range: [0.26, 0.46], coat: 0.0,
+                specular: 0.30, anisotropic: 0.28, pattern: brushed, pattern_period_m: 0.004, pattern_depth: 0.03,
+                wear: {amount: 0.70, color: [0.50, 0.50, 0.51], roughness: 0.24, metallic: 1.0, scratches: 0.45, scratch_bump: 0.03}}
+  # gunmetal (materials_photo_v2 3): dark brushed machined steel with a subtle linear grain, for joints, belts,
+  # soles, grilles and fasteners
+  gunmetal:    {color: "#36373A", metallic: 1.0, roughness: 0.36, coat: 0.0, specular: 0.5, anisotropic: 0.55,
+                pattern: brushed, pattern_period_m: 0.002, pattern_depth: 0.06, smudge: 0.20,
+                wear: {amount: 0.7, color: [0.58, 0.58, 0.59], roughness: 0.18, metallic: 1.0, scratches: 0.35}}
+  # visor: smoked dark glass under a full clear coat
+  visor:       {color: "#080C12", metallic: 0.0, roughness: 0.06, coat: 1.0, specular: 0.5, ior: 1.52, pattern: none, pattern_period_m: 1.0, pattern_depth: 0.0}
+  # glow_white: the ab spine bars, the under-pec slits and the hairline seams
+  glow_white:  {color: "#E8F4FF", metallic: 0.0, roughness: 0.3, coat: 0.0, specular: 0.5, pattern: none, pattern_period_m: 1.0, pattern_depth: 0.0,
+                emission: {color: "#E8F4FF", strength: 6.0, edge_share: 0.35}}
+  # glow_cyan: the chest core, cheek vents and thrusters
+  glow_cyan:   {color: "#4FC3F7", metallic: 0.0, roughness: 0.3, coat: 0.0, specular: 0.5, pattern: none, pattern_period_m: 1.0, pattern_depth: 0.0,
+                emission: {color: "#4FC3F7", strength: 4.5, edge_share: 0.35}}
+  # paint_*: the decals' matte screen-printed inks (decals_v2): off-white, amber and cyan, never metallic. Each
+  # takes the armour's own breakup field and brushed grain (same noise, same object space: they line up with the
+  # plate under them), and the armour's scratches wear through the ink to its bare metal; edge_m keeps the edge
+  # wear inside the 0.3 mm ink's own rim.
+  paint_white: {color: "#C2C5C7", metallic: 0.0, roughness: 0.58, roughness_range: [0.48, 0.68], coat: 0.0, specular: 0.4,
+                pattern: brushed, pattern_period_m: 0.004, pattern_depth: 0.03,
+                wear: {amount: 0.5, color: [0.50, 0.50, 0.51], roughness: 0.24, metallic: 1.0, scratches: 0.45, scratch_bump: 0.03, edge_m: 0.00012}}
+  paint_amber: {color: [0.42, 0.235, 0.040], metallic: 0.0, roughness: 0.54, roughness_range: [0.44, 0.64], coat: 0.0, specular: 0.4,
+                pattern: brushed, pattern_period_m: 0.004, pattern_depth: 0.03,
+                wear: {amount: 0.5, color: [0.50, 0.50, 0.51], roughness: 0.24, metallic: 1.0, scratches: 0.45, scratch_bump: 0.03, edge_m: 0.00012}}
+  paint_cyan:  {color: "#3BB4DE", metallic: 0.0, roughness: 0.50, roughness_range: [0.40, 0.60], coat: 0.0, specular: 0.4,
+                pattern: brushed, pattern_period_m: 0.004, pattern_depth: 0.03,
+                wear: {amount: 0.5, color: [0.50, 0.50, 0.51], roughness: 0.24, metallic: 1.0, scratches: 0.45, scratch_bump: 0.03, edge_m: 0.00012}}
+  # studio_floor: matte dark industrial panels with recessed seams (studio only, never on the suit)
+  studio_floor: {color: "#141516", metallic: 0.0, roughness: 0.535, coat: 0.0, specular: 0.4, pattern: tiles, pattern_period_m: 0.6, pattern_depth: 0.5,
+                 smudge: 0.215}
+
+# The accent hairlines' material: materials.accent is filled from the mode named here (one line to switch).
+trim_accent_mode: amber_gold_hairline
+accent_modes:
+  amber_gold_hairline: {color: [0.95, 0.66, 0.24], metallic: 1.0, roughness: 0.28, coat: 0.0, specular: 0.5, pattern: none, pattern_period_m: 1.0, pattern_depth: 0.0}
+  stealth_gunmetal:    {color: "#36373A", metallic: 1.0, roughness: 0.36, coat: 0.0, specular: 0.5, pattern: none, pattern_period_m: 1.0, pattern_depth: 0.0}
+
+# How the material patterns become surface: bump height for a pattern_depth of 1, how far a
+# pattern moves roughness (share of the material's, times pattern_depth), and the brushed
+# finish's streak length (times its width) and noise detail.
+# Smudge varies over smudge_period_m; worn edges are found within edge_wear_width_m of a convex
+# edge, where inside-looking occlusion has fallen by edge_wear_span; wear_breakup (the noise band
+# around its middle that maps to 0..1) breaks it into patches about wear_breakup_period_m across.
+surface:
+  bump_distance_m: 0.0005
+  roughness_spread: 0.35
+  brush_stretch: 50.0
+  brush_detail: 8.0
+  smudge_period_m: 0.12
+  edge_wear_width_m: 0.0016     # under half the thinnest worn plate (helmet crown 3.5 mm), or its whole face reads as edge
+  edge_wear_span: 0.12
+  wear_breakup: 0.24
+  wear_breakup_period_m: 0.025
+  tile_seam_m: 0.004           # the tiles pattern's seam width
+  # Micro-scratches (materials_photo_v2 2): thin lines, scratch_spacing_m apart across and scratch_stretch times
+  # longer than that, scratch_width wide (a share of the noise band), one set per turn, kept in patches about
+  # scratch_patch_m across covering scratch_cover of a part; they show the wear's bare metal.
+  scratch_spacing_m: 0.025
+  scratch_stretch: 40.0
+  scratch_width: 0.010
+  scratch_patch_m: 0.05
+  scratch_cover: 0.45
+  scratch_turns_deg: [[0.0, 0.0, 35.0], [50.0, 0.0, -25.0], [0.0, 70.0, 80.0]]
+  # Roughness breakup (a material's roughness_range): broad noise about breakup_broad_m across (handling, weather)
+  # mixed with a fine grain about breakup_fine_m at breakup_fine_share; breakup_band is the part of the noise's
+  # 0..1 mapped onto the range (noise sits mostly near 0.5).
+  breakup_broad_m: 0.12
+  breakup_fine_m: 0.0012
+  breakup_fine_share: 0.35
+  breakup_band: [0.30, 0.70]
+
+# Joint clearance (assets/exosuit/fit.py): each sweep turns a bone and the bones below it about its head by deg
+# round axis (suit coordinates, right side; the left mirrors it) and no hard part may newly end up inside another.
+# ignore: the pistons telescope across their joint and the rig does not drive them, so they are left out.
+fit:
+  hard_materials: [armor, gunmetal, accent]
+  soft_materials: [undersuit]
+  # Armour that sits into the fabric, or meets armour across a joint, at rest, on purpose. A name may be the
+  # start of names; entries name the right or centre part (the left twin follows). Anything else meeting at
+  # rest is an accident and fails the fit test. Cross-joint contact never darkens the bake: the AO pass bakes
+  # each bone's parts apart.
+  seated:
+    - {part: gorget, into: torso_torso, why: "the collar sits down on the shoulders"}
+    - {part: helmet_head, into: neck_, why: "the neck and its seal rings rise into the helmet's opening"}
+    - {part: boot, into: leg_shin_r, why: "the shin's fabric tucks into the boot and its collar"}
+    - {part: boot_collar_r, into: shin_plate_r, why: "the shin plate's foot slides into the boot collar"}
+    - {part: boot_collar_r, into: shin_flank_r, why: "the shin flank's foot slides into the boot collar"}
+    - {part: boot_collar_r, into: calf_low_r, why: "the low calf plate's foot slides into the boot collar"}
+    - {part: boot_r, into: shin_plate_r, why: "the shin plate's foot slides into the boot"}
+    - {part: calf_low_r, into: boot_, why: "the low calf plate's foot slides into the boot and its collar"}
+    - {part: ankle_collar_line_r, into: boot_, why: "the collar line follows the low calf plate's edge into the boot"}
+    - {part: boot_cuff_line_r, into: shin_plate_r, why: "the shin plate's foot slides into the boot cuff, under its gold line"}
+    - {part: pauldron_cap_r, into: torso_torso, why: "the cap's inner rim rests on the shoulder"}
+    - {part: pauldron_cap_r, into: shoulder_strap_r, why: "the strap runs under the cap's rim"}
+    - {part: pauldron_cap_r, into: trapezius_r, why: "the trapezius plate's edge runs under the cap's rim"}
+    - {part: biceps_plate_r, into: pauldron_flange_r, why: "the arm plates tuck under the pauldron's fabric skirt"}
+    - {part: triceps_plate_r, into: pauldron_flange_r, why: "the arm plates tuck under the pauldron's fabric skirt"}
+    - {part: elbow_, into: elbow_conduit_r, why: "the elbow cop and disc sit over the elbow's conduit"}
+    - {part: elbow_disc_r, into: arm_forearm_r, why: "the pivot disc is set into the forearm sleeve"}
+    - {part: knee_disc_, into: leg_, why: "the knee's pivot discs are set into the knee's fabric, their faces flush with its outline"}
+    - {part: hip_disc, into: hip_plate_r, why: "the hip's pivot disc is set into its recess in the hip plate"}
+    - {part: hip_disc, into: leg_thigh_r, why: "the hip disc's drum reaches through its recess to the thigh"}
+    - {part: ankle_disc, into: boot_r, why: "the ankle's pivot disc is set into its recess in the boot"}
+    - {part: palm_r, into: arm_forearm_r, why: "the palm's cuff closes over the wrist"}
+    - {part: palm_r, into: hand_thumb_joint_, why: "the thumb's root knuckle sits in the palm"}
+    - {part: hand_, into: hand_, why: "each finger plate sits over its knuckle joints"}
+    - {part: delta_, into: torso_torso, why: "the Delta's frames reach back to the bodysuit (delta.steps)"}
+    - {part: seat_side_r, into: leg_thigh_r, why: "the seat's side plate rests its lower edge on the thigh's fabric at the hip (on the thigh chain it stood 46 mm out of the front outline)"}
+  sample_every: 3
+  ignore: [knee_piston, elbow_piston]
+  sweeps:
+    - {bone: shin_r, axis: [1.0, 0.0, 0.0], deg: 90.0, why: "knee bent to a right angle (sitting, climbing)"}
+    - {bone: forearm_r, axis: [1.0, 0.0, 0.0], deg: -90.0, why: "elbow bent to a right angle (forearm forward)"}
+    - {bone: thigh_r, axis: [1.0, 0.0, 0.0], deg: -45.0, why: "hip flexed (a stride, a step up)"}
+    - {bone: upper_arm_r, axis: [1.0, 0.0, 0.0], deg: -45.0, why: "arm raised forward"}
+    - {bone: upper_arm_r, axis: [0.0, 1.0, 0.0], deg: 45.0, why: "arm raised out to the side"}
+  # Turns held all at once: deg is [x, y, z] spans (XYZ Euler about the bone's head, as Blender applies them).
+  # The fit check holds every corner (each axis's ends and zero, every combination: the cardinal turns and the
+  # compound ones); a plate's `collar` is cut clear of the whole box on its step_deg grid.
+  pose_boxes:
+    - {bone: head, deg: [[-30.0, 20.0], [-15.0, 15.0], [-60.0, 60.0]], step_deg: 5.0,
+       why: "suited head (operator 2026-12-21): 20 deg chin down, 30 up, 15 to each shoulder, 60 each way, at once"}
+
+# MuJoCo draws with a simpler model: specular = base + per_metallic * metallic (capped at 1),
+# shininess = 1 - roughness, and a material with an emission glows at glow_emission.
+mujoco_look:
+  specular_base: 0.3
+  specular_per_metallic: 0.6
+  glow_emission: 1.0
+
+
+# MuJoCo viewer gizmos (scripts/view_suit_3d.py): drawn in the viewer's own scene, never in
+# the model, so they have no mass and no contacts. Keys toggle them (MuJoCo's viewer keeps its
+# letter shortcuts; these must not clash with them). The braking halo is a disc where the
+# limiter says full braking would end (SafetyStatus.stopping_altitude_m), coloured from
+# safe_color to alert_color as braking_margin_m falls from warn_margin_m to zero and below;
+# it is hidden when the limiter has no horizon (thrust off), and a stop past the boundary
+# draws on the boundary (on the suit's side), so the floor never hides it. Thrust arrows start at the centre of mass:
+# applied = what the limiter let through, requested = what the brain asked for; an arrow is
+# metres_per_weight long when the thrust equals the suit's weight. The verdict tint recolours
+# the glowing seams with the limiter's verdict each tick. Wiring draws N-120's proposed harness and parts
+# (config/suit_electrical.yaml) riding their segments: cables coloured by what they carry (power wins over
+# e-stop over data), parts by kind; hidden at start unless shown_at_start (or the viewer's --wiring).
+viewer:
+  keys: {braking_halo: "7", thrust: "8", verdict_tint: "9", wiring: "6"}
+  wiring:
+    shown_at_start: false
+    cable_width_m: 0.006
+    cable_color: {power: [1.0, 0.42, 0.0, 0.95], estop: [1.0, 0.05, 0.1, 0.95], data: [0.2, 0.75, 1.0, 0.95],
+                  holdup: [0.75, 0.3, 1.0, 0.95]}
+    part_color: {power: [1.0, 0.75, 0.1, 0.9], safety: [0.1, 1.0, 0.45, 0.9], compute: [0.35, 0.55, 1.0, 0.9],
+                 sensor: [0.9, 0.9, 0.9, 0.9], radio: [0.6, 0.6, 1.0, 0.9], estop: [1.0, 0.05, 0.1, 0.95],
+                 node: [1.0, 0.55, 0.15, 0.9], pack: [0.95, 0.85, 0.2, 0.9]}
+  braking_halo:
+    radius_m: 0.55
+    thickness_m: 0.02
+    warn_margin_m: 5.0
+    safe_color: [0.0, 0.85, 1.0, 0.45]
+    alert_color: [1.0, 0.1, 0.05, 0.8]
+  thrust_arrows:
+    width_m: 0.035
+    metres_per_weight: 1.2
+    applied_color: [0.0, 0.85, 1.0, 0.95]
+    requested_color: [1.0, 1.0, 1.0, 0.35]
+  verdict_tint:
+    VERDICT_UNSPECIFIED: [0.5, 0.5, 0.5, 1.0]
+    VERDICT_PASSED: [0.0, 0.85, 1.0, 1.0]
+    VERDICT_LIMITED: [1.0, 0.72, 0.0, 1.0]
+    VERDICT_REJECTED: [1.0, 0.25, 0.0, 1.0]
+    VERDICT_STOPPED: [1.0, 0.0, 0.1, 1.0]
+    VERDICT_FAILSAFE: [0.75, 0.0, 1.0, 1.0]
+
+# The studio saved in the .blend and used for previews (never exported). Positions are metres
+# for the nominal height (scaled with the suit); energies are watts; views are (azimuth from the
+# front, elevation, distance in suit heights, focus height as a share of the suit's height).
+# environment: the world the metal reflects (by view direction: ground below the horizon, the
+# horizon colour horizon_height of the way up, the zenith overhead). render: the preview engine;
+# CYCLES traces reflections and the worn-edge occlusion, denoised.
+studio:
+  environment: {ground_color: [0.5, 0.5, 0.5], horizon_color: [0.5, 0.5, 0.5], zenith_color: [0.5, 0.5, 0.5],
+                horizon_height: 0.12, strength: 0.05}   # low-key dark neutral: nothing washes out the metal
+  # glare: the renders' lens only (a restrained fog glow over threshold round the emitters); never baked
+  render: {engine: CYCLES, samples: 96, denoise: true, exposure: 0.0, view_transform: AgX, look: Medium High Contrast,
+           glare: {threshold: 1.0, strength: 0.5, size: 0.6, saturation: 1.0}}
+  # the .blend opens in Material Preview (Blender reopens Rendered as Solid) lit by this studio's own
+  # lights and world when scene_lighting is true, not Blender's stock HDRI; raytracing is EEVEE's
+  viewport: {engine: BLENDER_EEVEE, raytracing: true, scene_lighting: true}
+  # tall strip boxes (size_y_m high): soft overhead key, a faintly cool rim camera-left and a faintly warm one
+  # camera-right (materials_photo_v2's neutral studio: no coloured wash on the black armour)
+  lights:
+    - {name: key, position: [-0.8, -2.8, 3.2], energy_w: 320.0, color: [1.0, 0.98, 0.95], size_m: 2.0}
+    - {name: rim, position: [2.6, 1.6, 1.4], energy_w: 160.0, color: "#FFF0E0", size_m: 0.5, size_y_m: 2.4}
+    - {name: rim_low, position: [-2.6, 1.4, 1.4], energy_w: 170.0, color: "#E4ECF4", size_m: 0.5, size_y_m: 2.4}
+    - {name: fill, position: [2.4, -2.2, 1.0], energy_w: 45.0, color: [0.97, 0.98, 1.0], size_m: 2.0}
+  floor_half_size_m: 7.2
+  camera_lens_mm: 60.0
+  aim_height: 0.55             # lights aim at this share of the suit's height
+  preview_aspect: 1.3          # preview height / width (portrait)
+  floor_material: studio_floor
+  views:
+    - {name: front_three_quarter, azimuth_deg: -32.0, elevation_deg: 6.0, distance: 1.75, focus: 0.52}
+    - {name: back_three_quarter, azimuth_deg: 148.0, elevation_deg: 10.0, distance: 1.75, focus: 0.52}
+    - {name: side, azimuth_deg: -90.0, elevation_deg: 0.0, distance: 1.75, focus: 0.52}
+    - {name: helmet, azimuth_deg: -24.0, elevation_deg: 4.0, distance: 0.55, focus: 0.92}
+
+# Unity: rigged glTF with level-of-detail meshes (Unity groups names ending _LOD0, _LOD1).
+export:
+  lods:                        # max_triangles: the build fails when a LOD comes out heavier (decals included)
+    - {name: LOD0, ratio: 1.0, max_triangles: 700000}
+    - {name: LOD1, ratio: 0.3, max_triangles: 210000}
+    - {name: LOD2, ratio: 0.08, max_triangles: 56000}
+  texture_px: 4096             # baked map size (Albedo, Normal, ORM, Emissive)
+  bake_margin_px: 16           # dilation past each UV island (at least 16, so mips do not bleed the black gutter)
+  # Cycles per bake pass. Surface (albedo, roughness, metallic, emissive, normal) reads a socket or the geometry:
+  # one unbounced sample. Identity writes raw part ids: one sample, a box filter (no neighbour blended in).
+  # Only AO integrates, so only AO pays for samples.
+  bake_passes:
+    surface: {samples: 1, max_bounces: 0, denoise: false, filter: GAUSSIAN}
+    identity: {samples: 1, max_bounces: 0, denoise: false, filter: BOX}
+    ao: {samples: 16, max_bounces: 0, denoise: false, filter: GAUSSIAN}
+  # After the dilation, a glowing island's gutter may light no plain island's texel at this mip by more than
+  # max_excess (luminance, 0..1): the 4 px gap is mip 1 clean; at mip 2 a glow could bleed onto black armour.
+  bleed_check: {mip: 2, max_excess: 0.02}
+  # A glowing island's own gutter: it dilates only this far into the gap, its plain neighbours fill the rest
+  # (with 4 px apart, 3 of the 4 are theirs: a mip-2 block holding armour never averages in glow).
+  glow_dilation_px: 1
+  ao_distance_m: 0.08          # how far an AO ray looks: seams and plate overlaps darken, open plates stay lit
+  # texels between UV islands: the gap keeps a neighbour's colour out of an island down the mips Unity samples
+  # (4 px: clean to mip 1, the close-up range). It is pixels, not a share of each island: a margin scaled to
+  # every island (the old 0.002) left 84% of the 4K map empty round the suit's 8,000 islands.
+  uv_island_gap_px: 4
+  uv_min_fill: 0.4             # the build refuses a pack whose islands cover less of the map (gaps too wide for its size)
+  # The 4K map's texels shared by what is seen: each UV island gets a linear texel density of its material's
+  # weight x its segment's (1 when unnamed), x inward when its faces turn toward their bone (plate undersides,
+  # inner faces). Islands never overlap; the build reports mm per texel by region and part (build_report.json).
+  uv_texel_weights:
+    materials: {undersuit: 0.5, glow_white: 0.6, glow_cyan: 0.6, visor: 0.8,
+                paint_white: 1.4, paint_amber: 1.4, paint_cyan: 1.4}   # decal ink: lettering needs the finest texels
+    segments: {head: 1.35, torso: 1.15}                                # the helmet and chest are looked at closest
+    inward: 0.4
+    # Weights are shares: every island added to the suit makes every texel coarser. Ink is held to an absolute
+    # floor instead: after packing, these materials' outward islands are scaled up (and everything packed again)
+    # until each part on its own (one decal's ink of one colour), over the faces that own texels (its caps: the
+    # walls are laid onto them), is no coarser than max_mm_per_texel, or the build refuses after `passes`.
+    # Block 4C: held per part, not per material: the material's average let the leg decals (segment weight 1,
+    # under the torso's 1.15) sit at 0.40-0.43 mm while their colour read 0.35-0.37. 0.40 mm keeps the
+    # thinnest lettering stroke (about 0.9 mm) over two texels (Nyquist), so its own texels stay within
+    # floaters.hole_fill_px of every texel the rasterizer leaves unwritten. (The armour grew in Block 4A: at the
+    # shares alone the ink went past 0.47 mm and 81 glyph texels lost their donors.)
+    # Each pass aims at aim x the floor: the packer fills a little less round the grown islands, so a pass aimed
+    # at the floor itself lands a hair over it (0.4003 for 0.40 on the first full build).
+    # Every island, whatever its material, is also held to min_island_width_px texels wide (4 x UV area / outline
+    # length: a square's side, a strip's own width). The bake marks texels a triangle merely touches and casts
+    # from off its edge: in an island that thin (smart_project gives a small face at a sharp angle its own) no
+    # texel may hold a centre under the triangle, every ray misses, and no texel of the part is near to fill
+    # them (the build's last holes: whole islands of one triangle). 1.5: a strip at least sqrt(2) wide holds a disk
+    # of radius sqrt(2)/2, which always holds a texel centre (3 grew every bevel strip: fill 0.365).
+    # passes: each repack shrinks the whole atlas a little; with Block 4C's leg charts three passes left three
+    # upper-body islands at 1.494-1.4997 px (the ink at 0.357 mm), so a fourth pass lets them settle.
+    floor: {materials: [paint_white, paint_amber, paint_cyan], max_mm_per_texel: 0.37, min_island_width_px: 1.5, aim: 0.97, passes: 4}
+
+# Bake-only detail (floaters): small hardware the shipped mesh draws as texels, baked selected-to-active from a
+# high scene onto LOD0. A floater's host bakes with a cage starting max_height_m + ray_margin_m outside each
+# texel; every other part with plain_cage_m. A ray looks twice its cage far; parts nearer than that (or than
+# surface.edge_wear_width_m) bake in different passes (buckets), so no ray or wear lands on a neighbour.
+floaters:
+  max_height_m: 0.003          # the tallest floater above its host's surface
+  ray_margin_m: 0.0005
+  # A part hosting no floater projects from its own surface: a taller cage starts above its crevices (a bolt
+  # sunk 1.2 mm in its plate read AO 0.73 for 0.49 with the 3.5 mm floater cage, 0.49 with this one).
+  plain_cage_m: 0.0001
+  min_texels: 4                # a floater landing on fewer texels than this is lost: the build refuses it
+  identity_mismatch_texels: 0  # interior texels whose ray may land on another part than their own
+  # Interior texels whose ray finds no surface: Blender's rasterizer marks a few texels with no triangle under
+  # their centre (decal glyph slivers; 15 of 462,246 at 1K). More than this share means a ray problem.
+  identity_missed_share: 0.0001
+  # Those texels (and any at an island's edge) are never written: each takes the value of the nearest texel of
+  # its own part within this many texels on the map.
+  hole_fill_px: 2
+  # One with none there takes the nearest written texel of its own part within this far on the body, or the build
+  # refuses. A bevel's strip that tapers past every texel centre has no donor beside it on the map, only on the
+  # body; which strips do changes with every repacking (belt_front_l, then back_wing_r when a disc moved 3 mm).
+  # About the 2 texels above, at the armour's 0.70 mm per texel and over the widest inward face's 1.75.
+  hole_fill_m: 0.002
+  # That fallback is for a stray taper (1 or 2 texels a build). More than this in one build means a change broke the
+  # islands themselves: refused, however near the donors.
+  max_surface_fallback_texels: 12
+  # The projected bake against baking LOD0 on itself, over interior texels: surface maps by their 99th
+  # percentile texel difference, AO (16 noisy samples) by each part's mean.
+  parity_tolerance: {surface_p99: 0.02, ao_part_mean: 0.03}
