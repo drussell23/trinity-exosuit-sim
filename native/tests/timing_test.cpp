@@ -169,7 +169,8 @@ std::uint64_t unhealthy(const exosuit_suit_state &s) {
 
 Samples measure_evaluate(exosuit_thruster_geometry geometry, Workload w = Workload::kStill) {
     exosuit::test::Suit suit(exosuit::test::arming(geometry));
-    Samples out{.cpu_ns = std::vector<std::int64_t>(kEvaluateCalls), .wall_ns = std::vector<std::int64_t>(kEvaluateCalls)};
+    Samples out{.cpu_ns = std::vector<std::int64_t>(kEvaluateCalls), .wall_ns = std::vector<std::int64_t>(kEvaluateCalls),
+                .fault_cpu_ns = {}};
     std::uint64_t now = 0;
     for (std::size_t i = 0; i < kEvaluateCalls; ++i) {
         const exosuit_suit_state s = workload(w, i, geometry);
@@ -248,7 +249,8 @@ void check_faults() {
 // Ticks that stop at the screen: the e-stop held, or the clock standing still.
 Samples measure_screen(bool stopped) {
     exosuit::test::Suit suit;
-    Samples out{.cpu_ns = std::vector<std::int64_t>(kScreenCalls), .wall_ns = std::vector<std::int64_t>(kScreenCalls)};
+    Samples out{.cpu_ns = std::vector<std::int64_t>(kScreenCalls), .wall_ns = std::vector<std::int64_t>(kScreenCalls),
+                .fault_cpu_ns = {}};
     const exosuit_suit_state s = exosuit::test::state_at(50.0);
     const exosuit_thrust_command c = exosuit::test::command(1, exosuit::kUp * 980.0);
     (void)suit.evaluate(s, &c, exosuit::test::kTickNs);

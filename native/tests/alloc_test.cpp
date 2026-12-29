@@ -18,11 +18,33 @@
 #include <memory>
 #include <new>
 
+// ThreadSanitizer's runtime on Linux defines operator new itself, so a second one does not link. Under it the count
+// comes from the runtime's own hook, which sees every malloc as well as every new.
+#ifdef __SANITIZE_THREAD__
+#define EXOSUIT_COUNT_BY_HOOK 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define EXOSUIT_COUNT_BY_HOOK 1
+#endif
+#endif
+#ifdef EXOSUIT_COUNT_BY_HOOK
+#include <sanitizer/allocator_interface.h>
+#endif
+
 namespace {
 // The counter must be global: the replaced operator new is global.
 std::atomic<std::size_t> g_allocations{0};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 }  // namespace
 
+#ifdef EXOSUIT_COUNT_BY_HOOK
+namespace {
+void count_allocation(const volatile void * /*p*/, std::size_t /*size*/) {
+    g_allocations.fetch_add(1, std::memory_order_relaxed);
+}
+void ignore_free(const volatile void * /*p*/) {}
+bool start_counting() { return __sanitizer_install_malloc_and_free_hooks(count_allocation, ignore_free) != 0; }
+}  // namespace
+#else
 // Counting replacements for the global allocation functions (test-only).
 // NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads,hicpp-no-malloc,misc-no-recursion,readability-inconsistent-declaration-parameter-name)
 void *operator new(std::size_t size) {
@@ -37,6 +59,19 @@ void operator delete(void *p, std::size_t /*size*/) noexcept { std::free(p); }
 // NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads,hicpp-no-malloc,misc-no-recursion,readability-inconsistent-declaration-parameter-name)
 
 namespace {
+bool start_counting() { return true; }  // the replacements above always count
+}  // namespace
+#endif
+
+namespace {
+
+// A counter that never moved would pass every check below. Called by name: a new-expression may be optimised away.
+void check_counter() {
+    exosuit::test::check(start_counting(), "the allocation counter was installed");
+    const std::size_t before = g_allocations.load();
+    ::operator delete(::operator new(16));
+    exosuit::test::check(g_allocations.load() == before + 1, "the counter sees one allocation");
+}
 
 // Allocator ticks after construction: flown feedback, every mask, authority, bad input.
 void allocator_burst() {
@@ -96,6 +131,7 @@ void landing_burst() {
 }  // namespace
 
 int main() {
+    check_counter();
     landing_burst();
     allocator_burst();
     pipeline_burst(EXOSUIT_THRUSTER_GEOMETRY_LIVE);
