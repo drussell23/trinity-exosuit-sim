@@ -466,7 +466,8 @@ the sphere at T_max and θ/2, at 24 azimuths, and gets a solvable tick back unde
   INVALID_INPUT with a unit test of its own.
 - **One true degeneracy.** Where only zero thrust meets an authority target (the cones' common apex), HiGHS
   reports the point interval [0, 0] and the dual method may read it infeasible, or feasible with an interval
-  of rounding's size (1.4e-6 N seen). Both mean A_v = 0; the oracle allows exactly that case.
+  of rounding's size (1.4e-6 N seen). Both mean A_v = 0; the oracle allows exactly that case, up to 1e-5 N
+  above HiGHS (1e-6 N everywhere else).
 - **The oracle was the one wrong once.** On a saturated request SLSQP stopped at KKT 1e-8, 4e-4 N·m from the
   stage-1 minimum (the objective is nearly flat there), and the shifted pins moved stage 3's vertical force
   by 0.0075 N. Re-solved from several starts the minimum is the native one (KKT 1e-14 to 1e-18). The oracle now

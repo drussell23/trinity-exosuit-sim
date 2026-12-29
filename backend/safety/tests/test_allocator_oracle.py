@@ -99,6 +99,12 @@ def test_rule_f1_on_the_built_suit(settings, plant, dt):
 
 # ---- authority -------------------------------------------------------------------------------------
 
+def upper_slack_n(theirs: o.Interval) -> float:
+    """How far native's maximum may read above HiGHS. Where zero thrust alone meets the target, the feasible set is the
+    cones' common apex and rounding shows more: 1.46e-6 N on x86-64 Linux (step2_allocator.md, "One true degeneracy")."""
+    return 1e-5 if max(abs(theirs.lower), abs(theirs.upper)) < 1e-6 else 1e-6
+
+
 def check_authority(allocator, plant: o.Plant, settings, reserve: float, attitude=(1.0, 0.0, 0.0, 0.0),
                     up=o.UP, mask: int = 0) -> dict[str, o.Interval]:
     """Every interval native vs HiGHS: feasibility agrees, max within [HiGHS - bound, HiGHS], min mirrored. Native
@@ -118,7 +124,7 @@ def check_authority(allocator, plant: o.Plant, settings, reserve: float, attitud
         stopped = None if mine.feasible else name
         assert bool(mine.feasible) == theirs.feasible, name
         if theirs.feasible and mine.feasible:
-            assert theirs.upper - bound <= mine.upper_n <= theirs.upper + 1e-6, (name, mine.upper_n, theirs.upper)
+            assert theirs.upper - bound <= mine.upper_n <= theirs.upper + upper_slack_n(theirs), (name, mine.upper_n, theirs.upper)
             assert theirs.lower - 1e-6 <= mine.lower_n <= theirs.lower + bound, (name, mine.lower_n, theirs.lower)
         oracle[name] = theirs
     truncated = native.AllocationFlag.ALLOCATION_FLAG_AUTHORITY_TRUNCATED in native.flags(result.flags_mask)
@@ -163,6 +169,12 @@ def random_attitude(rng: np.random.Generator, spread: float) -> tuple[float, ...
     angle = rng.uniform(0.0, spread)
     q = np.concatenate([[math.cos(angle / 2)], math.sin(angle / 2) * axis / np.linalg.norm(axis)])
     return tuple(q / np.linalg.norm(q))
+
+
+def test_only_the_zero_thrust_case_gets_the_wider_slack():
+    assert upper_slack_n(o.Interval(0.0, 0.0, True)) == 1e-5
+    for lower, upper in ((0.0, 1e-3), (0.0, 980.0), (-5.0, 0.0), (400.0, 400.0)):
+        assert upper_slack_n(o.Interval(lower, upper, True)) == 1e-6, (lower, upper)
 
 
 def test_authority_matches_highs_on_500_random_plants(allocator, plant, settings):
