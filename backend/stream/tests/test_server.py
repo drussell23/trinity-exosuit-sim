@@ -244,7 +244,8 @@ def test_brain_loss_policy_abort_hands_the_suit_to_the_failsafe(spec, envelope, 
     async def go():
         async with live_stream(spec, envelope, config, start=(0.0, 10.0, 0.0)) as (stream, host, port):
             brain = await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
-            await brain.send_intent(intent(1, hover={"altitude_m": 10.0}))
+            ack = await brain.send_intent(intent(1, hover={"altitude_m": 10.0}))
+            assert ack.accepted, ack.reason
             await brain.close()
             for _ in range(300):
                 if stream.runner.goal.kind.name == "ABORT":
@@ -258,7 +259,8 @@ def test_brain_loss_policy_continue_keeps_flying_the_last_goal(spec, envelope, c
     async def go():
         async with live_stream(spec, envelope, config, start=(0.0, 10.0, 0.0)) as (stream, host, port):
             brain = await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
-            await brain.send_intent(intent(1, land={}))
+            ack = await brain.send_intent(intent(1, land={}))
+            assert ack.accepted, ack.reason
             await brain.close()
             for _ in range(100):
                 if stream.server.brain is None:

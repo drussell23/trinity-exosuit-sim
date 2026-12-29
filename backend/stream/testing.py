@@ -11,10 +11,14 @@ from .service import build_stream
 @contextlib.asynccontextmanager
 async def live_stream(spec: Mapping[str, Any], envelope: Mapping[str, float], config: Mapping[str, Any],
                       start: Sequence[float] = (0.0, 0.0, 0.0)):
-    """A started stream on the configured host/port (use port 0 for a free one); stopped on exit."""
+    """A started stream on the configured host/port (use port 0 for a free one); stopped on exit.
+
+    Ready means the suit has flown its first tick: before that it refuses every intent, which a slow machine shows."""
     stream = build_stream(spec, envelope, config, start)
     host, port = await stream.start()
     try:
+        while stream.runner.latest is None and stream.runner.error is None:
+            await asyncio.sleep(0.001)
         yield stream, host, port
     finally:
         await stream.stop()
