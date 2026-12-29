@@ -7,9 +7,10 @@
 // CPU time, which a desktop scheduler's preemption (milliseconds, now and then) cannot inflate; the wall clock is
 // printed beside it. The screen-only paths (stopped, a stalled clock) never reach the allocator and keep the
 // 10 us budget. Each checks the 99.9th percentile and the mean, so one slow outlier from the OS cannot hide a
-// regression and cannot fake one either. The ticks a fault strikes on are too few for that (799, so their p99.9 is the
-// slowest one): each is timed once in every one of kFaultRounds rounds, seconds apart, and judged on its fastest. A tick
-// that is slow by its own work is slow in all of them; a core that slows for a moment is not.
+// regression. A slow moment of the machine can still slow twenty ticks, enough to move a p99.9, so every evaluate() tick
+// that is judged against the 300 us is timed once in each of kRounds rounds, seconds apart, and judged on its fastest. The
+// rounds do the same work, checked to the bit, so a tick that is slow by its own work is slow in all of them; one that
+// was interrupted is not. The ticks a fault strikes on are judged again alone (799, so their p99.9 is the slowest one).
 #include "allocator_fixture.hpp"
 #include "check.hpp"
 #include "fixture.hpp"
@@ -48,7 +49,7 @@ constexpr std::size_t kScreenCalls = 200'000;
 constexpr std::size_t kEvaluateCalls = 20'000;
 constexpr std::chrono::nanoseconds kAllocatorBudget{300'000};  // 300 us per allocator tick
 constexpr std::size_t kAllocatorTicks = 20'000;
-constexpr std::size_t kFaultRounds = 3;  // times each fault tick is timed
+constexpr std::size_t kRounds = 3;  // times each evaluate() tick is timed
 using exosuit::test::kFaultPeriod;  // ticks between mask changes: every one a cold start
 
 // The demand for tick i: near saturation, with torque, under the mask of its fault window.
@@ -117,7 +118,6 @@ void check_allocator() {
 struct Samples {
     std::vector<std::int64_t> cpu_ns;
     std::vector<std::int64_t> wall_ns;
-    std::vector<std::int64_t> fault_cpu_ns;  // the ticks a mask changed on (T3)
     double lift_sum_n = 0.0;     // of every tick's output: equal in two rounds that did the same work
     std::size_t accused = 0;     // ticks whose mask is not the slots the workload failed: it must be 0, or it times another suit
     std::size_t solved_now = 0;  // ticks whose authority was solved at the live pose (deadband used 0): forced
@@ -169,8 +169,7 @@ std::uint64_t unhealthy(const exosuit_suit_state &s) {
 
 Samples measure_evaluate(exosuit_thruster_geometry geometry, Workload w = Workload::kStill) {
     exosuit::test::Suit suit(exosuit::test::arming(geometry));
-    Samples out{.cpu_ns = std::vector<std::int64_t>(kEvaluateCalls), .wall_ns = std::vector<std::int64_t>(kEvaluateCalls),
-                .fault_cpu_ns = {}};
+    Samples out{.cpu_ns = std::vector<std::int64_t>(kEvaluateCalls), .wall_ns = std::vector<std::int64_t>(kEvaluateCalls)};
     std::uint64_t now = 0;
     for (std::size_t i = 0; i < kEvaluateCalls; ++i) {
         const exosuit_suit_state s = workload(w, i, geometry);
@@ -187,70 +186,81 @@ Samples measure_evaluate(exosuit_thruster_geometry geometry, Workload w = Worklo
         out.lift_sum_n += status.thrust_n.y;
         out.accused += status.thruster_fault_mask != unhealthy(s) ? 1U : 0U;
         out.solved_now += status.authority_deadband_used_nm == 0.0 ? 1U : 0U;
-        if (i % kFaultPeriod == 0 && i > 0) {
-            out.fault_cpu_ns.push_back(out.cpu_ns[i]);
-        }
     }
     return out;
 }
 
-// A workload with faults in it, judged over every tick of its first round and over its fault ticks alone (T3, step4 §9.1),
-// where the new mask is solved at the live pose.
-struct FaultGate {
+// A workload judged on each tick's fastest round: over every tick, and, if it has faults to judge, over its fault ticks
+// alone (T3, step4 §9.1), where the new mask is solved at the live pose.
+struct Gate {
     std::string_view every_tick;
-    std::string_view fault_ticks;
-    Workload workload;
-    Samples first{};                         // the first round
-    std::vector<std::int64_t> fastest_ns{};  // each fault tick's fastest round
+    std::string_view fault_ticks;  // empty: not judged alone
+    exosuit_thruster_geometry geometry = EXOSUIT_THRUSTER_GEOMETRY_LIVE;
+    Workload workload = Workload::kStill;
+    Samples fastest{};              // each tick's fastest round
+    std::int64_t once_p999_ns = 0;  // the first round alone: printed, not judged
 };
 
-void add_round(FaultGate &gate, std::size_t round) {
-    Samples s = measure_evaluate(EXOSUIT_THRUSTER_GEOMETRY_LIVE, gate.workload);
+void add_round(Gate &gate, std::size_t round) {
+    Samples s = measure_evaluate(gate.geometry, gate.workload);
     if (round == 0) {
-        gate.fastest_ns = s.fault_cpu_ns;
-        gate.first = std::move(s);
+        gate.fastest = s;
+        gate.once_p999_ns = p999_of(s.cpu_ns);
         return;
     }
-    exosuit::test::check(s.lift_sum_n == gate.first.lift_sum_n && s.accused == gate.first.accused &&
-                             s.fault_cpu_ns.size() == gate.fastest_ns.size(), "every round does the same work");
-    std::transform(gate.fastest_ns.begin(), gate.fastest_ns.end(), s.fault_cpu_ns.begin(), gate.fastest_ns.begin(),
-                   [](std::int64_t a, std::int64_t b) { return std::min(a, b); });
+    Samples &best = gate.fastest;
+    exosuit::test::check(s.lift_sum_n == best.lift_sum_n && s.accused == best.accused && s.solved_now == best.solved_now,
+                         "every round does the same work");
+    const auto faster = [](std::int64_t a, std::int64_t b) { return std::min(a, b); };
+    std::transform(best.cpu_ns.begin(), best.cpu_ns.end(), s.cpu_ns.begin(), best.cpu_ns.begin(), faster);
+    std::transform(best.wall_ns.begin(), best.wall_ns.end(), s.wall_ns.begin(), best.wall_ns.begin(), faster);
 }
 
-void judge_faults(FaultGate &gate, std::int64_t budget_ns) {
-    judge(gate.every_tick, gate.first, budget_ns);
-    const std::int64_t once = *std::max_element(gate.first.fault_cpu_ns.begin(), gate.first.fault_cpu_ns.end());
-    const std::int64_t worst = *std::max_element(gate.fastest_ns.begin(), gate.fastest_ns.end());
-    const std::int64_t p999 = p999_of(gate.fastest_ns);
-    std::cerr << gate.fault_ticks << " (thread CPU, fastest of " << kFaultRounds << "): " << gate.fastest_ns.size()
-              << " fault ticks, p99.9 " << p999 << " ns, max " << worst << " ns; first round alone, max " << once
-              << " ns; budget " << budget_ns << " ns\n";
+void judge_fault_ticks(const Gate &gate, std::int64_t budget_ns) {
+    std::vector<std::int64_t> ns;  // the ticks a mask changed on
+    for (std::size_t i = kFaultPeriod; i < gate.fastest.cpu_ns.size(); i += kFaultPeriod) {
+        ns.push_back(gate.fastest.cpu_ns[i]);
+    }
+    const std::int64_t p999 = p999_of(ns);
+    std::cerr << gate.fault_ticks << " (thread CPU, fastest of " << kRounds << "): " << ns.size() << " fault ticks, p99.9 "
+              << p999 << " ns; budget " << budget_ns << " ns\n";
     exosuit::test::check(p999 < budget_ns, gate.fault_ticks);
 }
 
-// Every gate once in each round, so that a tick's rounds are seconds apart.
-void check_faults() {
-    std::array<FaultGate, 3> gates{{
+void judge_gate(Gate &gate, std::int64_t budget_ns) {
+    if (!gate.fault_ticks.empty()) {
+        judge_fault_ticks(gate, budget_ns);  // first: p999_of() reorders the samples
+    }
+    judge(gate.every_tick, gate.fastest, budget_ns);
+    std::cerr << "  fastest of " << kRounds << " rounds; first round alone, p99.9 " << gate.once_p999_ns << " ns\n";
+}
+
+// Every gate once in each round, so that a tick's rounds are seconds apart. T1 is "evaluate() live"; T2 the arm swing; T3
+// the swing with the fault cycle (step4 §9.1); T4 the landing (step 5).
+void check_evaluate() {
+    std::array<Gate, 6> gates{{
+        {.every_tick = "evaluate() live", .fault_ticks = {}},
+        {.every_tick = "evaluate() point mass", .fault_ticks = {}, .geometry = EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS},
+        {.every_tick = "T2 evaluate() live, arm swing", .fault_ticks = {}, .workload = Workload::kSwing},
         {.every_tick = "T3 evaluate() live, arm swing with faults", .fault_ticks = "T3 fault ticks", .workload = Workload::kSwingFaults},
         {.every_tick = "T3 evaluate() live, arm swing with double faults", .fault_ticks = "T3 double fault ticks",
          .workload = Workload::kSwingDoubleFaults},
         {.every_tick = "T4 evaluate() live, touching down with faults", .fault_ticks = "T4 fault ticks", .workload = Workload::kLanding},
     }};
-    for (std::size_t round = 0; round < kFaultRounds; ++round) {
-        for (FaultGate &gate : gates) {
+    for (std::size_t round = 0; round < kRounds; ++round) {
+        for (Gate &gate : gates) {
             add_round(gate, round);
         }
     }
-    for (FaultGate &gate : gates) {
-        judge_faults(gate, kEvaluateBudgetNs);
+    for (Gate &gate : gates) {
+        judge_gate(gate, kEvaluateBudgetNs);
     }
 }
 
 // Ticks that stop at the screen: the e-stop held, or the clock standing still.
 Samples measure_screen(bool stopped) {
     exosuit::test::Suit suit;
-    Samples out{.cpu_ns = std::vector<std::int64_t>(kScreenCalls), .wall_ns = std::vector<std::int64_t>(kScreenCalls),
-                .fault_cpu_ns = {}};
+    Samples out{.cpu_ns = std::vector<std::int64_t>(kScreenCalls), .wall_ns = std::vector<std::int64_t>(kScreenCalls)};
     const exosuit_suit_state s = exosuit::test::state_at(50.0);
     const exosuit_thrust_command c = exosuit::test::command(1, exosuit::kUp * 980.0);
     (void)suit.evaluate(s, &c, exosuit::test::kTickNs);
@@ -271,18 +281,11 @@ Samples measure_screen(bool stopped) {
 
 int main() {
     check_allocator();
-    for (const exosuit_thruster_geometry g : {EXOSUIT_THRUSTER_GEOMETRY_LIVE, EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS}) {
-        Samples s = measure_evaluate(g);
-        judge(g == EXOSUIT_THRUSTER_GEOMETRY_LIVE ? "evaluate() live" : "evaluate() point mass", s, kEvaluateBudgetNs);
-    }
     // Step 4's headroom (reported, not judged): moving limbs, so every tick misses the authority cache and
     // solves warm from its mask's own sets, with the same cold fault cycle.
     Samples moving = measure_evaluate(EXOSUIT_THRUSTER_GEOMETRY_LIVE, Workload::kDrifting);
     (void)report("evaluate() live, moving limbs (every tick a cache miss)", moving);
-    // Step 4's gates (§9.1): T1 is "evaluate() live" above; T2 the arm swing; T3 the swing with the fault cycle.
-    Samples swing = measure_evaluate(EXOSUIT_THRUSTER_GEOMETRY_LIVE, Workload::kSwing);
-    judge("T2 evaluate() live, arm swing", swing, kEvaluateBudgetNs);
-    check_faults();
+    check_evaluate();
     Samples stopped = measure_screen(true);
     judge("evaluate() stopped", stopped, kScreenBudgetNs);
     Samples stalled = measure_screen(false);

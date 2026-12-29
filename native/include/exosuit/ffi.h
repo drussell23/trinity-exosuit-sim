@@ -22,7 +22,7 @@
 
 /* NOLINTBEGIN(cppcoreguidelines-macro-to-enum,modernize-macro-to-enum,cppcoreguidelines-macro-usage,cppcoreguidelines-use-enum-class,modernize-use-using,performance-enum-size) */
 
-#define EXOSUIT_FFI_ABI_MAJOR 10 /* bump for any incompatible change (2: the braking horizon; 3: the allocation pipeline; 4: weight-on-wheels envelope; 5: the certified authority deadband; 6: the null-space decay; 7: the contact window; 8: the thrust band; 9: the fault detector; 10: the single-fault floor barrier) */
+#define EXOSUIT_FFI_ABI_MAJOR 11 /* bump for any incompatible change (2: the braking horizon; 3: the allocation pipeline; 4: weight-on-wheels envelope; 5: the certified authority deadband; 6: the null-space decay; 7: the contact window; 8: the thrust band; 9: the fault detector; 10: the single-fault floor barrier; 11: the fallen suit) */
 #define EXOSUIT_FFI_ABI_MINOR 0 /* bump for compatible additions */
 
 #ifdef __cplusplus

@@ -18,7 +18,7 @@ namespace {
 using exosuit::fuzz::ByteReader;
 
 // The highest field number, not how many there are: 20 is retired.
-constexpr std::int32_t kLastEnvelopeField = EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD;
+constexpr std::int32_t kLastEnvelopeField = EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD;
 
 void require(bool held) {
     if (!held) {
@@ -36,7 +36,7 @@ exosuit_safety_envelope envelope(ByteReader &in) {
                           &e.wow_cutback_thrust_fraction, &e.wow_takeoff_thrust_fraction, &e.wow_contact_gap_m,
                           &e.wow_drop_speed_m_s, &e.wow_window_s, &e.wow_min_contact_fraction,
                           &e.thruster_fault_residual_n, &e.thruster_fault_window_s, &e.thruster_fault_lag_tolerance,
-                          &e.fault_lift_rise_n_per_s}) {
+                          &e.fault_lift_rise_n_per_s, &e.fallen_quiet_s, &e.fallen_window_s, &e.fallen_min_contact_fraction}) {
         *field = in.take<double>();
     }
     e.floor_barrier_single_fault_tolerant = (in.take<std::uint8_t>() & 1U) != 0U;

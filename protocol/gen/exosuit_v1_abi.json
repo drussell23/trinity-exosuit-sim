@@ -49,7 +49,8 @@
       "LIMIT_THRUSTER_FAULT": 18,
       "LIMIT_MOMENT_RESERVE": 19,
       "LIMIT_STATE_INVALID": 20,
-      "LIMIT_GROUND_IDLE": 21
+      "LIMIT_GROUND_IDLE": 21,
+      "LIMIT_FALLEN": 22
     },
     "Mode": {
       "MODE_UNSPECIFIED": 0,
@@ -522,6 +523,21 @@
         {
           "name": "fault_lift_rise_n_per_s",
           "number": 30,
+          "kind": "double"
+        },
+        {
+          "name": "fallen_quiet_s",
+          "number": 31,
+          "kind": "double"
+        },
+        {
+          "name": "fallen_window_s",
+          "number": 32,
+          "kind": "double"
+        },
+        {
+          "name": "fallen_min_contact_fraction",
+          "number": 33,
           "kind": "double"
         }
       ]

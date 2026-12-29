@@ -129,7 +129,7 @@ def test_an_offered_brain_flies_a_hover_from_json(spec, envelope, config):
     config["stream"]["realtime_factor"] = 0.0
 
     async def go():
-        async with live_stream(spec, envelope, config) as (stream, _, __):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (stream, _, __):
             socket = await opened(stream)
             await socket.send(subscribe(JSON, ROLE_BRAIN))
             await receive(socket)                                       # hello
@@ -151,7 +151,7 @@ def test_the_subscriber_limit_and_the_brain_seat_are_shared_by_both_transports(s
     config["websocket"]["roles"] = ["viewer", "brain"]
 
     async def go():
-        async with live_stream(spec, envelope, config) as (stream, host, port):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (stream, host, port):
             brain = await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
             socket = await opened(stream)
             await socket.send(subscribe(JSON, ROLE_BRAIN))
@@ -210,7 +210,7 @@ def test_an_oversized_message_ends_the_session_and_frees_its_seat(spec, envelope
     config["websocket"]["roles"] = ["viewer", "brain"]
 
     async def go():
-        async with live_stream(spec, envelope, config) as (stream, _, __):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (stream, _, __):
             socket = await opened(stream)
             await socket.send(subscribe(JSON, ROLE_BRAIN))
             await receive(socket)

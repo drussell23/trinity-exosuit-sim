@@ -156,5 +156,17 @@ touchdowns:                # 5c (step5_thruster_faults.md §11): on the floor, b
   min_climb_m: 0.5
   max_takeoff_lean_rad: 0.05
 
+fallen:                    # step5_fallen_suit.md: a suit past max_tilt_rad on the floor stops firing, and stays off
+  lean_rad: 0.3            # set down leaning this far, as a touchdown above: past what the feet hold, it falls...
+  hover_fractions: [0.0, 0.85]
+  fall_s: 13.0             # ...within this long, held near hover thrust the slowest of them
+  max_latch_s: 1.3         # tipped past the limit to stopped: 0.5 s lying still, about 1.1 s sliding at 4 m/s
+  max_rise_m: 0.05         # the most a fallen suit may leave the floor by
+  laid_gap_m: 0.001
+  off_s: 10.0              # laid down: thrust stays at zero this long
+  lift_m: 1.0
+  clip: {gap_m: 0.01, sinks_m_s: [0.5, 2.0], leans_rad: [0.62, 0.9], slides_m_s: [0.0, 4.0], after_s: 4.0, max_rise_m: 0.20, max_extra_sink_m_s: 1.0}
+  bank: {altitude_m: 8.0, leans_rad: [0.7, 1.2], after_s: 5.0}
+
 flips:                     # 4d+: closed_loop_test's recoveries from about pi, ideal and lagged
   max_flip_overshoot_rad: 0.01   # native/tests/CMakeLists.txt reads this line

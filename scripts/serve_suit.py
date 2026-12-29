@@ -4,8 +4,9 @@ serve_suit.py -- fly the suit headless and stream it over suit.proto (config/tel
 
 Unity and AI brains connect to the printed TCP address; browsers (the HUD)
 and other WebSocket clients to the printed WebSocket URL, found through the
-discovery file. Viewers read Telemetry; one brain at a time may send intents
-(hover, waypoint, land, abort), which a pilot flies through the safety limiter.
+discovery file. Viewers read Telemetry. One brain at a time may send intents
+(hover, waypoint, land, abort), which a pilot flies through the safety limiter,
+but not yet: while the stream flies the point-mass suit, every brain is refused.
 Every value comes from config/telemetry.yaml; --host, --port, --ws-port and
 --discovery-file override it for one run.
 

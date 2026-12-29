@@ -34,6 +34,12 @@ wow_takeoff_thrust_fraction: 1.05   # a command at or above this share of the we
 wow_contact_gap_m: 0.02             # released (no contact) when the altitude rises this far above min_altitude_m
 wow_drop_speed_m_s: 0.30            # released (no contact) when sinking faster than this: dropped off an edge
 
+# A fallen suit (docs/specs/step5_fallen_suit.md): tilted past max_tilt_rad with the floor under it, it asks for no thrust and no
+# torque, and soon stops until someone resets it upright.
+fallen_quiet_s: 0.10                # while tilted out, quiet for this long after the last contact
+fallen_window_s: 0.50               # tilted out on every tick of this window (at most 64 control ticks)...
+fallen_min_contact_fraction: 0.50   # ...with contact on this share of them: stopped
+
 # Thruster faults (docs/specs/step5_thruster_faults.md): what each thruster may be making is followed as a band, since a
 # healthy one's lag is known only this well. The allocator reads the thrust sensors through that band, and a thruster whose
 # reading stays outside it is masked.

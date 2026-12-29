@@ -57,7 +57,12 @@ In order, each tick:
    failure or a failed check latches the **hold** (S7): last verified directions,
    one scale ramping within slew to the failsafe demand. `POINT_MASS` geometry
    (sim3d until step 4) has zero levers, and the thrusters ride the ideal body.
-9. **Arming.** `create()` takes the thrusters, `config/flight_control.yaml` and the
+9. **Fallen suit (`docs/specs/step5_fallen_suit.md`).** Tilted past `max_tilt_rad` with contact, and for
+   `fallen_quiet_s` after the last contact, the suit asks for idle thrust and no torque. Tilted out for all of
+   `fallen_window_s`, with contact on at least `fallen_min_contact_fraction` of it, it latches **STOPPED** with
+   `FALLEN`, and `reset_estop()` refuses until it is upright. It needs contact sensed on any part of the body:
+   with the boots alone it never triggers, and one stuck sensor can switch off a banked suit in the air.
+10. **Arming.** `create()` takes the thrusters, `config/flight_control.yaml` and the
    control period, and refuses a geometry it cannot fly: rule F1 (gimbal and slew
    reach per tick), max_thrust_n ≤ Σ T_max, an attitude loop under
    `attitude_min_damping_ratio` or `attitude_min_phase_margin_deg`.
@@ -85,9 +90,10 @@ verdict, limits bitmask and mode:
 
 `evaluate()` allocates nothing, takes no lock and throws nothing; the release
 build measures it on thread CPU (`timing_test`: 300 µs at p99.9 with cold fault
-ticks near saturation; screen-only paths 10 µs). The ticks a fault strikes on are
-also judged alone, each on the fastest of three rounds, so that one slow moment of
-the machine does not fail them and a slow tick still does.
+ticks near saturation; screen-only paths 10 µs). Each `evaluate()` tick under the
+300 µs is judged on the fastest of three identical rounds, so that one slow moment
+of the machine does not fail it and a slow tick still does. The ticks a fault
+strikes on are also judged alone.
 
 ## Bounds
 
@@ -102,8 +108,8 @@ arm, naming the field. Vehicle mass and gravity come from the flight model.
 C++20, clang, `-Wall -Wextra -Werror`, clang-tidy as errors (functions at most
 `max_function_lines` of `config/native_guardrails.yaml`), no raw `new`/`delete`,
 and a narrow `extern "C"` ABI (`include/exosuit/ffi.h`) that no exception crosses.
-The ABI is versioned (`EXOSUIT_FFI_ABI_MAJOR`, also the library's SOVERSION; 2 since
-`SafetyStatus` gained the braking horizon). Every `[abi]` struct is checked at
+The ABI is versioned (`EXOSUIT_FFI_ABI_MAJOR`, also the library's SOVERSION;
+`ffi.h` lists what each version changed). Every `[abi]` struct is checked at
 compile time to be trivially copyable with standard layout, and the Python binding
 refuses a library whose ABI major or any struct size differs from its own.
 

@@ -32,7 +32,7 @@ from .envelope import EnvelopeError, validate_envelope
 
 BUILD_ROOT = REPO_ROOT / "native" / "build"
 LIBRARY_ENV = "EXOSUIT_NATIVE_LIB"
-ABI_MAJOR = 10  # the native ABI this binding speaks: must equal EXOSUIT_FFI_ABI_MAJOR in native/include/exosuit/ffi.h
+ABI_MAJOR = 11  # the native ABI this binding speaks: must equal EXOSUIT_FFI_ABI_MAJOR in native/include/exosuit/ffi.h
 _LIBRARY_NAMES = {"darwin": "libexosuit_ffi.dylib", "win32": "exosuit_ffi.dll"}
 _SANITIZER_LINE = re.compile(r"^EXOSUIT_SANITIZER:\w+=(.*)$", re.MULTILINE)
 

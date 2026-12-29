@@ -34,6 +34,7 @@ inline exosuit_safety_envelope envelope() noexcept {
             .wow_window_s = 0.20, .wow_min_contact_fraction = 0.10,
             .thruster_fault_lag_tolerance = 0.5, .floor_barrier_single_fault_tolerant = true,
             .fault_lift_rise_n_per_s = 300.0,
+            .fallen_quiet_s = 0.10, .fallen_window_s = 0.50, .fallen_min_contact_fraction = 0.50,
     };
 }
 

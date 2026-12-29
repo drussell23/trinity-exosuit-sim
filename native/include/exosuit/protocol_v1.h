@@ -63,6 +63,7 @@ enum {
     EXOSUIT_LIMIT_MOMENT_RESERVE = 19,
     EXOSUIT_LIMIT_STATE_INVALID = 20,
     EXOSUIT_LIMIT_GROUND_IDLE = 21,
+    EXOSUIT_LIMIT_FALLEN = 22,
 };
 
 typedef int32_t exosuit_mode;
@@ -273,6 +274,9 @@ typedef struct exosuit_safety_envelope {
     double thruster_fault_lag_tolerance; /* field 28 */
     bool floor_barrier_single_fault_tolerant; /* field 29 */
     double fault_lift_rise_n_per_s; /* field 30 */
+    double fallen_quiet_s; /* field 31 */
+    double fallen_window_s; /* field 32 */
+    double fallen_min_contact_fraction; /* field 33 */
 } exosuit_safety_envelope;
 enum {
     EXOSUIT_SAFETY_ENVELOPE_MAX_THRUST_N_FIELD = 1,
@@ -304,7 +308,10 @@ enum {
     EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_LAG_TOLERANCE_FIELD = 28,
     EXOSUIT_SAFETY_ENVELOPE_FLOOR_BARRIER_SINGLE_FAULT_TOLERANT_FIELD = 29,
     EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD = 30,
-    EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT = 29,
+    EXOSUIT_SAFETY_ENVELOPE_FALLEN_QUIET_S_FIELD = 31,
+    EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD = 32,
+    EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD = 33,
+    EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT = 32,
 };
 
 typedef struct exosuit_vehicle_params {

@@ -57,7 +57,7 @@ def test_the_hello_attests_exactly_what_is_flying(spec, envelope, config):
 ])
 def test_rates_are_granted_within_the_caps(spec, envelope, config, wanted, role, granted):
     async def go():
-        async with live_stream(spec, envelope, config) as (_, host, port):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (_, host, port):
             client = await SuitClient.connect(host, port, "c", role, max_rate_hz=wanted)
             await client.close()
             return client.hello.rate_hz
@@ -98,9 +98,22 @@ def test_the_server_survives_abuse_and_serves_the_next_client(spec, envelope, co
     assert telemetry.frame > 0
 
 
-def test_one_brain_at_a_time_and_the_seat_frees_when_it_leaves(spec, envelope, config):
+def test_no_brain_flies_the_point_mass_suit_and_viewers_still_watch(spec, envelope, config):
     async def go():
         async with live_stream(spec, envelope, config) as (stream, host, port):
+            viewer = await SuitClient.connect(host, port, "hud", ROLE_VIEWER)
+            with pytest.raises(StreamEnded, match="no brain may connect: this stream flies the simplified point-mass suit"):
+                await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
+            telemetry = await viewer.telemetry()
+            await viewer.close()
+            return telemetry, stream.server.brain, stream.runner.goal.sequence
+    telemetry, brain, sequence = run(go())
+    assert telemetry.frame > 0 and brain is None and sequence == 0
+
+
+def test_one_brain_at_a_time_and_the_seat_frees_when_it_leaves(spec, envelope, config):
+    async def go():
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (stream, host, port):
             first = await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
             with pytest.raises(StreamEnded, match="a brain is already connected"):
                 await SuitClient.connect(host, port, "imposter", ROLE_BRAIN)
@@ -123,7 +136,7 @@ def test_a_remote_peer_gets_no_brain_seat(spec, envelope, config, monkeypatch):
     monkeypatch.setattr(server_module, "is_loopback", lambda peer: False)
 
     async def go():
-        async with live_stream(spec, envelope, config) as (_, host, port):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (_, host, port):
             with pytest.raises(StreamEnded, match="only from this machine"):
                 await SuitClient.connect(host, port, "remote", ROLE_BRAIN)
             viewer = await SuitClient.connect(host, port, "remote-hud", ROLE_VIEWER)   # viewers may watch
@@ -148,7 +161,7 @@ def test_a_brain_flies_a_hover_and_telemetry_shows_it(spec, envelope, config):
     config["stream"]["realtime_factor"] = 0.0
 
     async def go():
-        async with live_stream(spec, envelope, config) as (stream, host, port):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (stream, host, port):
             brain = await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
             ack = await brain.send_intent(intent(1, hover={"altitude_m": 6.0}))
             refused = await brain.send_intent(intent(2, hover={"altitude_m": -3.0}))
@@ -221,7 +234,7 @@ def test_a_stalled_client_is_dropped_and_never_slows_the_simulation(spec, envelo
     rate = tick_rate
 
     async def go():
-        async with live_stream(spec, envelope, config) as (stream, host, port):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (stream, host, port):
             baseline = await rate(stream)
             reader, writer = await asyncio.open_connection(host, port)
             stalled_ports.add(writer.get_extra_info("sockname")[1])
@@ -242,7 +255,7 @@ def test_brain_loss_policy_abort_hands_the_suit_to_the_failsafe(spec, envelope, 
     config["intents"]["on_brain_lost"] = "abort"
 
     async def go():
-        async with live_stream(spec, envelope, config, start=(0.0, 10.0, 0.0)) as (stream, host, port):
+        async with live_stream(spec, envelope, config, start=(0.0, 10.0, 0.0), brain_on_point_mass=True) as (stream, host, port):
             brain = await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
             ack = await brain.send_intent(intent(1, hover={"altitude_m": 10.0}))
             assert ack.accepted, ack.reason
@@ -257,7 +270,7 @@ def test_brain_loss_policy_abort_hands_the_suit_to_the_failsafe(spec, envelope, 
 
 def test_brain_loss_policy_continue_keeps_flying_the_last_goal(spec, envelope, config):
     async def go():
-        async with live_stream(spec, envelope, config, start=(0.0, 10.0, 0.0)) as (stream, host, port):
+        async with live_stream(spec, envelope, config, start=(0.0, 10.0, 0.0), brain_on_point_mass=True) as (stream, host, port):
             brain = await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
             ack = await brain.send_intent(intent(1, land={}))
             assert ack.accepted, ack.reason
@@ -274,7 +287,7 @@ def test_brain_loss_policy_continue_keeps_flying_the_last_goal(spec, envelope, c
 
 def test_a_client_sending_junk_after_subscribe_is_told_why(spec, envelope, config):
     async def go():
-        async with live_stream(spec, envelope, config) as (_, host, port):
+        async with live_stream(spec, envelope, config, brain_on_point_mass=True) as (_, host, port):
             reader, writer = await asyncio.open_connection(host, port)
             writer.write(subscribe(ROLE_BRAIN) + frame(ClientMessage(subscribe=ClientMessage().subscribe)))
             reasons = []

@@ -85,6 +85,9 @@ constexpr auto kEnvelopeRules = std::to_array<EnvelopeRule>({
     {.field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD, .member = &E::thruster_fault_window_s, .range = kPositive},
     {.field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_LAG_TOLERANCE_FIELD, .member = &E::thruster_fault_lag_tolerance, .range = kFractionBelowOne},
     {.field = EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD, .member = &E::fault_lift_rise_n_per_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_QUIET_S_FIELD, .member = &E::fallen_quiet_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD, .member = &E::fallen_window_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD, .member = &E::fallen_min_contact_fraction, .range = kShare},
 });
 constexpr std::size_t kEnvelopeSwitches = 1;  // floor_barrier_single_fault_tolerant: a bool has no range
 static_assert(kEnvelopeRules.size() + kEnvelopeSwitches == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT),
@@ -330,7 +333,7 @@ exosuit_envelope_fault check_geometry(const E &envelope, const exosuit_thrusters
     return kNoFault;
 }
 
-// The windows as control ticks. Ground idle must see at least one whole tick; a fault window shorter than one means the
+// The windows as control ticks. Ground idle and a fall must see at least one whole tick; a fault window shorter than one means the
 // first bad reading masks.
 exosuit_envelope_fault check_windows(const E &envelope, double control_dt_s) noexcept {
     if (envelope.wow_window_s < control_dt_s || !window_fits(envelope.wow_window_s, control_dt_s)) {
@@ -338,6 +341,12 @@ exosuit_envelope_fault check_windows(const E &envelope, double control_dt_s) noe
     }
     if (!window_fits(envelope.thruster_fault_window_s, control_dt_s)) {
         return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD);
+    }
+    if (!window_fits(envelope.fallen_quiet_s, control_dt_s)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_FALLEN_QUIET_S_FIELD);
+    }
+    if (envelope.fallen_window_s < control_dt_s || !window_fits(envelope.fallen_window_s, control_dt_s)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD);
     }
     return kNoFault;
 }

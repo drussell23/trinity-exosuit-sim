@@ -1,5 +1,5 @@
 
-Éc
+èd
 exosuit/v1/suit.proto
 exosuit.v1"3
 Vector3
@@ -68,7 +68,7 @@ controlDtS
 sequence (Rsequence.
 thrust_n (2.exosuit.v1.Vector3RthrustN
 heading_rad (R
-headingRad"Ç
+headingRad"Ô
 SafetyEnvelope 
 max_thrust_n (R
 maxThrustN 
@@ -104,7 +104,10 @@ wowWindowS7
 wow_min_contact_fraction (RwowMinContactFraction?
 thruster_fault_lag_tolerance (RthrusterFaultLagToleranceL
 #floor_barrier_single_fault_tolerant (RfloorBarrierSingleFaultTolerant3
-fault_lift_rise_n_per_s (RfaultLiftRiseNPerSJRwow_debounce_s"J
+fault_lift_rise_n_per_s (RfaultLiftRiseNPerS$
+fallen_quiet_s (RfallenQuietS&
+fallen_window_s  (RfallenWindowS=
+fallen_min_contact_fraction! (RfallenMinContactFractionJRwow_debounce_s"J
 VehicleParams
 mass_kg (RmassKg 
 gravity_m_s2 (R
@@ -330,7 +333,7 @@ position_m (2.exosuit.v1.Vector3R	positionM"
 VERDICT_LIMITED
 VERDICT_REJECTED
 VERDICT_STOPPED
-VERDICT_FAILSAFE*æ
+VERDICT_FAILSAFE*ø
 Limit
 LIMIT_UNSPECIFIED 
 LIMIT_MAX_THRUST
@@ -356,7 +359,8 @@ LIMIT_TILT
 LIMIT_THRUSTER_FAULT
 LIMIT_MOMENT_RESERVE
 LIMIT_STATE_INVALID
-LIMIT_GROUND_IDLE*n
+LIMIT_GROUND_IDLE
+LIMIT_FALLEN*n
 Mode
 MODE_UNSPECIFIED 
 MODE_NOMINAL

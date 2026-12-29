@@ -251,9 +251,10 @@ void SafetyLimiter::fly_thrusters(const exosuit_suit_state &state, Vec3 force, T
             turn_with_body(compose(rd, transpose(body_prev_)));  // lock 1: the gimbals ride the ideal body
             body_prev_ = rd;
             have_body_ = true;
-        } else if (!wow_engaged_) {
+        } else if (!wow_engaged_ && !lying_) {
             // Ground idle (step4 §3.2): the floor carries the attitude, so the ramp to idle asks no torque. Leveling
-            // a body the floor will not let turn would hold thrust up for ever, or push it toward a tip.
+            // a body the floor will not let turn would hold thrust up for ever, or push it toward a tip. Nor does a fallen
+            // suit: its nozzles point along the floor, and the torque drags or throws whoever is in it.
             torque = desired_torque(state, rd);
         }
         allocate(state, force, torque, tick);

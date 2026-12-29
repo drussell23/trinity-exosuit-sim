@@ -19,6 +19,8 @@
 //     applied thrust or moves it by more than one slew step from the last tick's (same fault mask).
 // One input in four is a landing instead (step5 §11): tilted, any thrusters already failed, 1500-2000 N being made on
 // contact and 0-980 N asked, the thrusters doing as they are told. There no solve may fail: the limiter never holds (S7).
+// Half of those are falls (step5_fallen_suit.md): upright or far over, on the floor or off it, the clock now and then stalled. The
+// suit stops as fallen on exactly the tick a plain count of the last 50 says so, and never otherwise.
 // Any broken guarantee aborts, and libFuzzer keeps the input.
 #include "byte_reader.hpp"
 
@@ -28,6 +30,7 @@
 #include "exosuit/safety_limiter.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -256,13 +259,59 @@ void land(ByteReader &in) {
     }
 }
 
+// The rule restated from its spec: 50 advancing ticks in a row past the tilt limit, 25 of them with contact.
+struct Fall {
+    std::array<bool, 50> contact{};
+    std::size_t out = 0;
+
+    bool sees(bool tilted, bool on_ground) {
+        std::shift_left(contact.begin(), contact.end(), 1);
+        contact.back() = on_ground;
+        out = tilted ? out + 1U : 0U;
+        return out >= contact.size() && std::count(contact.begin(), contact.end(), true) >= 25;
+    }
+};
+
+exosuit_suit_state leaning(double tilt_rad, bool on_ground) {
+    exosuit_suit_state s = exosuit::test::state_at(0.3);
+    s.on_ground = on_ground;
+    s.attitude = {.w = std::cos(0.5 * tilt_rad), .x = 0.0, .y = 0.0, .z = std::sin(0.5 * tilt_rad)};
+    land_thrusters(s, 0.0, 0U);
+    return s;
+}
+
+void fall(ByteReader &in) {
+    const exosuit::SafetyLimiter::Arming a = exosuit::test::arming(EXOSUIT_THRUSTER_GEOMETRY_LIVE);
+    exosuit_envelope_fault fault{};
+    auto limiter = exosuit::SafetyLimiter::create(a, fault);
+    require(limiter != nullptr);
+    exosuit_safety_status out = limiter->evaluate(leaning(0.0, false), nullptr, 0);
+    Fall judge;
+    bool fallen = false;
+    std::uint64_t now = 0;
+    for (std::uint64_t k = 1; !in.empty(); ++k) {
+        const auto bits = in.take<std::uint8_t>();
+        const bool tilted = (bits & 0x3EU) != 0U;
+        const bool advance = (bits & 0xC0U) != 0xC0U;
+        exosuit_suit_state s = leaning(tilted ? 1.2 : 0.3, (bits & 1U) != 0U);
+        echo(s, out.applied);
+        now += advance ? exosuit::test::kTickNs : 0U;
+        const exosuit_thrust_command c = exosuit::test::command(k, exosuit::kUp * exosuit::test::hover_n());
+        out = limiter->evaluate(s, &c, now);
+        fallen = fallen || (advance && judge.sees(tilted, s.on_ground));
+        check_step(out, a, false, false);
+        require(fallen == (out.mode == EXOSUIT_MODE_STOPPED));
+        require(fallen == ((out.limits_hit_mask & (std::uint64_t{1} << static_cast<unsigned>(EXOSUIT_LIMIT_FALLEN))) != 0U));
+    }
+}
+
 }  // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {
     ByteReader in(std::span<const std::uint8_t>(data, size));
     const auto kind = in.take<std::uint8_t>();
     if ((kind & 6U) == 6U) {
-        land(in);
+        (kind & 8U) != 0U ? fall(in) : land(in);
         return 0;
     }
     const bool live = (kind & 1U) != 0U;

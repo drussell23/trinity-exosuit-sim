@@ -47,7 +47,7 @@ constexpr std::uint64_t kShapingLimits = bit(EXOSUIT_LIMIT_MAX_THRUST) | bit(EXO
 // second.
 constexpr int kSpeedBisections = 32;
 
-// The low `ticks` bits (1..kWindowTicks): the contact window's.
+// The low `ticks` bits (1..kWindowTicks): a contact window's.
 constexpr std::uint64_t window_bits(std::uint64_t ticks) noexcept {
     return std::numeric_limits<std::uint64_t>::max() >> (kWindowTicks - ticks);
 }
@@ -225,6 +225,9 @@ SafetyLimiter::SafetyLimiter(Key /*key*/, const Arming &arming) noexcept
       wow_window_ticks_(whole_ticks(arming.envelope.wow_window_s / arming.control_dt_s)),
       wow_contacts_needed_(whole_ticks(arming.envelope.wow_min_contact_fraction * static_cast<double>(wow_window_ticks_))),
       fault_window_ticks_(whole_ticks(arming.envelope.thruster_fault_window_s / arming.control_dt_s)),
+      fallen_quiet_ticks_(whole_ticks(arming.envelope.fallen_quiet_s / arming.control_dt_s)),
+      fallen_window_ticks_(whole_ticks(arming.envelope.fallen_window_s / arming.control_dt_s)),
+      fallen_contacts_needed_(whole_ticks(arming.envelope.fallen_min_contact_fraction * static_cast<double>(fallen_window_ticks_))),
       attitude_(attitude_settings(arming.flight_control)),
       verify_(verify_limits(arming.flight_control, arming.control_dt_s)),
       allocator_(arming.flight_control, arming.control_dt_s), geometry_(arming.geometry) {
@@ -305,6 +308,7 @@ void SafetyLimiter::screen(const exosuit_suit_state &state, const exosuit_thrust
     if (command != nullptr && (!finite(command->thrust_n) || !std::isfinite(command->heading_rad))) {
         latch_stop(EXOSUIT_LIMIT_INVALID_COMMAND);
     }
+    watch_for_fall(state, tick.dt_s);
     tick.limits |= latched_limits_;
 }
 
@@ -319,6 +323,36 @@ void SafetyLimiter::latch_failsafe(exosuit_limit reason) noexcept {
         mode_ = EXOSUIT_MODE_FAILSAFE_LATCHED;
     }
     latched_limits_ |= bit(reason);
+}
+
+// A suit tilted past max_tilt_rad with the floor under it has fallen (docs/specs/step5_fallen_suit.md): nothing it can do with
+// its thrusters stands it up, so it lies quiet, and once it has lain a whole window with contact on enough of it, stops
+// until it is reset upright. Tilt alone is a bank in the air, contact alone a landing, and a spin neither. A stalled clock
+// counts nothing.
+void SafetyLimiter::watch_for_fall(const exosuit_suit_state &state, double dt_s) noexcept {
+    if (mode_ == EXOSUIT_MODE_STOPPED || dt_s <= 0.0) {
+        return;
+    }
+    if (state.on_ground) {
+        contact_age_ = 0;
+    } else if (contact_age_ != kNoContact) {
+        ++contact_age_;
+    }
+    const bool out = tilted_out(state);
+    lying_ = out && contact_age_ <= fallen_quiet_ticks_;
+    fallen_ticks_ = out ? std::min(fallen_ticks_ + 1U, fallen_window_ticks_) : 0U;
+    const std::uint64_t now = state.on_ground ? 1U : 0U;
+    fallen_contacts_ = out ? ((fallen_contacts_ << 1U) | now) & window_bits(fallen_window_ticks_) : 0U;
+    if (fallen_ticks_ == fallen_window_ticks_ && std::cmp_greater_equal(std::popcount(fallen_contacts_), fallen_contacts_needed_)) {
+        latch_stop(EXOSUIT_LIMIT_FALLEN);
+    }
+}
+
+void SafetyLimiter::forget_fall() noexcept {
+    lying_ = false;
+    contact_age_ = kNoContact;
+    fallen_ticks_ = 0;
+    fallen_contacts_ = 0;
 }
 
 // Takes a fresh command, unless a latch ignores the brain or its sequence is stale.
@@ -431,16 +465,19 @@ bool SafetyLimiter::telemetry_valid(const exosuit_suit_state &state) const noexc
            thrusters_valid(state);
 }
 
-bool SafetyLimiter::attitude_out(const exosuit_suit_state &state) const noexcept {
+bool SafetyLimiter::tilted_out(const exosuit_suit_state &state) const noexcept {
     const double cos_tilt = std::clamp(dot(rotate(state.attitude, kUp), kUp), -1.0, 1.0);
-    return std::acos(cos_tilt) > envelope_.max_tilt_rad ||
-           norm(state.angular_velocity_rps) > envelope_.max_angular_rate_rad_s;
+    return std::acos(cos_tilt) > envelope_.max_tilt_rad;
 }
 
-// Controlled descent: idle on the ground; in the air, sink at the failsafe rate
+bool SafetyLimiter::attitude_out(const exosuit_suit_state &state) const noexcept {
+    return tilted_out(state) || norm(state.angular_velocity_rps) > envelope_.max_angular_rate_rad_s;
+}
+
+// Controlled descent: idle on the ground, and between a fallen suit's contacts; in the air, sink at the failsafe rate
 // and stop drifting sideways, as a first-order response at failsafe_rate_gain.
 Vec3 SafetyLimiter::failsafe_thrust(const exosuit_suit_state &state) const noexcept {
-    if (state.on_ground) {
+    if (state.on_ground || lying_) {
         return kUp * envelope_.min_thrust_n;
     }
     const Vec3 wanted_velocity = kUp * -envelope_.failsafe_descent_rate_m_s;
@@ -449,8 +486,8 @@ Vec3 SafetyLimiter::failsafe_thrust(const exosuit_suit_state &state) const noexc
 }
 
 Vec3 SafetyLimiter::brake_vertical(Vec3 thrust, const exosuit_suit_state &state, Tick &tick) const noexcept {
-    if (tick.dt_s <= 0.0) {
-        return thrust;  // no time passes: the slew limit holds the output anyway
+    if (tick.dt_s <= 0.0 || lying_) {
+        return thrust;  // no time passes: the slew limit holds the output anyway; fallen: nothing left to brake for
     }
     bool rate_binds = false;
     // No braking possible (S4): the ceiling asks for the least thrust that holds the reserve, the floor for all of
@@ -691,7 +728,7 @@ double SafetyLimiter::reserve_lift_n() const noexcept { return std::max(envelope
 // lagged yaw drift 0.48 rad/s). On the floor, in ground idle and landing now (descent before attitude: the reserve
 // may be over the weight) only engine idle.
 double SafetyLimiter::lift_floor_n(const exosuit_suit_state &state) const noexcept {
-    const bool idle_allowed = state.on_ground || wow_engaged_ || landing_now_ || !authority_.known;
+    const bool idle_allowed = state.on_ground || lying_ || wow_engaged_ || landing_now_ || !authority_.known;
     const double most = std::max(envelope_.min_thrust_n, authority_.vertical_n);
     return idle_allowed ? envelope_.min_thrust_n : std::min(reserve_lift_n(), most);
 }
@@ -796,7 +833,9 @@ bool SafetyLimiter::reset_estop(const exosuit_suit_state &state) noexcept {
     }
     const bool nominal = telemetry_valid(state) && state_physical(state) && healthy &&
                          state.battery_soc >= envelope_.min_battery_soc && state.max_temp_c <= envelope_.max_temp_c;
-    if (!nominal || estop_requested_.load(std::memory_order_acquire)) {
+    // Fallen: only once someone has stood the suit up, or it would fire at whoever is lifting it.
+    const bool lies_fallen = (latched_limits_ & bit(EXOSUIT_LIMIT_FALLEN)) != 0U && tilted_out(state);
+    if (!nominal || lies_fallen || estop_requested_.load(std::memory_order_acquire)) {
         return false;
     }
     mode_ = EXOSUIT_MODE_NOMINAL;
@@ -810,6 +849,7 @@ bool SafetyLimiter::reset_estop(const exosuit_suit_state &state) noexcept {
     authority_.after_fault_n = std::numeric_limits<double>::infinity();  // taken afresh, not risen from before the stop
     bands_known_ = false;   // the thrusters were not followed while stopped: start again from their readings
     clear_ground_idle();
+    forget_fall();
     return true;
 }
 

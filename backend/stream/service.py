@@ -33,11 +33,15 @@ class SuitStream:
 
 
 def build_stream(spec: Mapping[str, Any], envelope: Mapping[str, float], config: Mapping[str, Any],
-                 start_position_m: Sequence[float] = (0.0, 0.0, 0.0)) -> SuitStream:
-    """Fails closed: parity and the limiter's own envelope checks run before anything listens."""
+                 start_position_m: Sequence[float] = (0.0, 0.0, 0.0), *, brain_on_point_mass: bool = False) -> SuitStream:
+    """Fails closed: parity and the limiter's own envelope checks run before anything listens.
+
+    The world here is still a point mass, so the server refuses every brain. Only the stream's own tests set
+    brain_on_point_mass, to test the brain's side of the protocol; no script or config can."""
     world = SuitWorld(spec)
     world.reset(list(start_position_m))
     loop = ClosedLoop(world, arm(world, envelope))
     hub = Hub()
     runner = SuitRunner(loop, Pilot(spec, envelope, config["pilot"]), hub, config["stream"]["realtime_factor"])
-    return SuitStream(runner, hub, StreamServer(config, envelope, runner, hub, suit_facts(spec, envelope)))
+    server = StreamServer(config, envelope, runner, hub, suit_facts(spec, envelope), brain_on_point_mass=brain_on_point_mass)
+    return SuitStream(runner, hub, server)

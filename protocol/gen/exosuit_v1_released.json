@@ -620,6 +620,9 @@
   "Limit.LIMIT_ESTOP": [
     13
   ],
+  "Limit.LIMIT_FALLEN": [
+    22
+  ],
   "Limit.LIMIT_FLOOR": [
     6
   ],
@@ -747,6 +750,21 @@
   ],
   "SafetyEnvelope.failsafe_rate_gain_per_s": [
     15,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.fallen_min_contact_fraction": [
+    33,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.fallen_quiet_s": [
+    31,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.fallen_window_s": [
+    32,
     "TYPE_DOUBLE",
     "LABEL_OPTIONAL"
   ],

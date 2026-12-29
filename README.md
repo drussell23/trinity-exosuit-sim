@@ -34,21 +34,23 @@ pilot or AI brain ──goals──▶ controller (Python) ──thrust request�
 
 ## Results
 
-Measured in simulation on 2026-12-26 to 28, on an Apple M1 development Mac.
+Measured in simulation on 2026-12-26 to 29, on an Apple M1 development Mac.
 
 | Check | Result |
 |---|---|
 | 408 landings with lagged thrusters, from states that allow a soft landing | all pass; fastest touchdown 0.493 m/s (limit 0.5) |
 | 24 landings that start too low and too slow-slewing for any soft landing | fastest 1.533 m/s, where the best any thrust could do is 1.532 |
 | 432 landings, idealized point-mass thrust | all pass |
-| 288 falls in which a boot thruster dies 0.3 to 4 m up | all under the 1.5 m/s bound; worst touchdown 1.37 m/s |
-| Limiter tick where a thruster dies | under 231 µs in 20 runs, each tick the fastest of three tries (budget 300 µs) |
-| Limiter tick, 99.9th percentile over every tick | under 213 µs in 19 of those runs; 303 and 310 µs in the other, which other work on the Mac probably overlapped |
+| 288 landings in which a boot thruster dies 0.3 to 4 m up | all under the 1.5 m/s bound; worst touchdown 1.37 m/s |
+| 80 touchdowns that end in a fall | the suit switches itself off every time and none rises over 2 cm; before this rule, up to 28.5 m |
+| Limiter tick where a thruster dies | under 240 µs in 20 runs, each tick the fastest of three tries (budget 300 µs) |
+| Limiter tick, 99.9th percentile over every tick | under 218 µs in the same 20 runs, also the fastest of three |
 | Fuzzing, five minutes each | limiter 18,201 runs, allocator 64,700, no failure |
 | Native suites | release, AddressSanitizer + UBSan, ThreadSanitizer and fuzz presets pass |
 
-Timing is thread CPU time on a desktop-class processor. It says nothing yet about an embedded flight computer, and a momentary
-slowdown of the Mac has put single tries at up to 466 µs. Method and full numbers: [`step5_thruster_faults.md`](docs/specs/step5_thruster_faults.md) §11.
+Timing is thread CPU time on a desktop-class processor. It says nothing yet about an embedded flight computer. Judged on one try
+instead of three, 18 of 80 runs went over the budget, and 6 of 40 of the version before the fallen-suit rule, most likely because of other work on the Mac. Method and full numbers:
+[`step5_thruster_faults.md`](docs/specs/step5_thruster_faults.md) §11 and [`step5_fallen_suit.md`](docs/specs/step5_fallen_suit.md) §8.
 
 [GitHub's checks](.github/workflows/checks.yml) run every suite on Linux and the native release build on macOS, but not the timing budget.
 
@@ -97,9 +99,11 @@ node --test frontend/web/tests/*.test.js
 ## Known limits
 
 - The simulation is only as good as its assumptions; there is no hardware data to calibrate it.
-- Heavy load beside it pushed fault-tick timing over budget, and it has not been tried on an embedded processor.
-- Nothing balances a standing suit. One that lands leaning too far falls over, and on its side it keeps firing its thrusters
-  ([spec](docs/specs/step5_thruster_faults.md) §11.1). A fix is next.
+- Other work on the same machine can push a tick over budget, and it has not been tried on an embedded processor.
+- Nothing balances a standing suit. One that lands leaning too far falls over and switches itself off
+  ([spec](docs/specs/step5_fallen_suit.md)). That needs floor contact sensed all over the body: with the boots alone it never
+  triggers, and a sensor stuck on can switch off a steeply banked suit in the air.
+- The live stream still flies the simplified point-mass suit, so it refuses AI brains for now; viewers can watch.
 - Thruster faults are tested in chosen cases so far; randomized fault flights come after that.
 - Power and energy storage are not solved. The proposed battery would hold a hover for only seconds.
 

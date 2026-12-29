@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Protocol
 
 from ..sim3d.export import spec_digest
+from ..sim3d.loop import LiveLoop
 from ..sim3d.model import to_xml
 from ..sim3d.pilot import GoalKind, GoalRequest
 from .channel import Channel, TcpChannel
@@ -108,8 +109,9 @@ class TcpListener:
 
 class StreamServer:
     def __init__(self, config: Mapping[str, Any], envelope: Mapping[str, float], runner: SuitRunner,
-                 hub: Hub, facts: SuitFacts):
+                 hub: Hub, facts: SuitFacts, *, brain_on_point_mass: bool = False):
         self.config = config
+        self.brain_may_fly = brain_on_point_mass or isinstance(runner.loop, LiveLoop)
         self.stream, self.intents = config["stream"], config["intents"]
         self.envelope, self.runner, self.hub, self.facts = envelope, runner, hub, facts
         self.control_rate_hz = 1e9 / facts.control_period_ns
@@ -180,6 +182,8 @@ class StreamServer:
             raise Refused(f"the {ROLE_NAMES[role]} role is not offered on this transport")
         if self.hub.count >= self.stream["max_subscribers"]:
             raise Refused(f"the suit already has {self.stream['max_subscribers']} subscribers")
+        if role == ROLE_BRAIN and not self.brain_may_fly:  # a goal safe for one ideal push may not be for four thrusters
+            raise Refused("no brain may connect: this stream flies the simplified point-mass suit, not the four thrusters")
         if role == ROLE_BRAIN and not (self.stream["brain_from_remote"] or is_loopback(channel.peer)):
             raise Refused("brains may connect only from this machine")
         if role == ROLE_BRAIN and self.brain is not None:

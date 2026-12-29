@@ -137,6 +137,10 @@ message SafetyEnvelope {
   double thruster_fault_lag_tolerance = 28; // [0, 1): a healthy thruster's lag is within this share of its time constant
   bool floor_barrier_single_fault_tolerant = 29;  // no fault yet: brake for the floor as if the worst flyable one were about to come
   double fault_lift_rise_n_per_s = 30;     // the lift counted on after a fault, foreseen or real, rises no faster than this; it falls at once
+  // A fallen suit (docs/specs/step5_fallen_suit.md): tilted past max_tilt_rad with the floor under it
+  double fallen_quiet_s = 31;              // while tilted out: idle thrust and no torque this long after the last contact
+  double fallen_window_s = 32;             // tilted out on every tick of this long (at most 64 control ticks)...
+  double fallen_min_contact_fraction = 33; // ...with contact on this share of them: thrust off until reset upright
 }
 
 // [abi] Vehicle properties the limiter needs to turn thrust into acceleration.
@@ -322,6 +326,7 @@ enum Limit {
   LIMIT_MOMENT_RESERVE = 19;     // the masked suit cannot hold its weight with the moment reserve: landing now
   LIMIT_STATE_INVALID = 20;      // the live inertia is not finite, positive definite and physical: thrust refused
   LIMIT_GROUND_IDLE = 21;        // weight on the boots: thrust held at idle until a takeoff command
+  LIMIT_FALLEN = 22;             // the suit fell and lies on the floor: stopped until a reset while upright
 }
 
 enum Mode {

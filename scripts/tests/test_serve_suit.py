@@ -11,6 +11,11 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "serve_suit.py"
+sys.path.insert(0, str(REPO))
+
+from backend.stream.client import StreamEnded, SuitClient  # noqa: E402
+from backend.stream.messages import ROLE_BRAIN, ROLE_VIEWER  # noqa: E402
+from backend.stream.testing import run  # noqa: E402
 
 
 def start(*extra):
@@ -39,6 +44,23 @@ def test_it_serves_prints_the_attestation_and_exits_cleanly_on_sigterm(tmp_path)
         process.send_signal(signal.SIGTERM)
         assert process.wait(timeout=30) == 0
         assert not discovery.exists()                          # withdrawn: browsers see "not running"
+    finally:
+        process.kill()
+
+
+def test_the_stream_it_starts_refuses_a_brain_and_admits_a_viewer(tmp_path):
+    process = start("--discovery-file", tmp_path / "endpoint.json")
+
+    async def go(host, port):
+        with pytest.raises(StreamEnded, match="no brain may connect"):
+            await SuitClient.connect(host, port, "brain-one", ROLE_BRAIN)
+        viewer = await SuitClient.connect(host, port, "hud", ROLE_VIEWER)
+        telemetry = await viewer.telemetry()
+        await viewer.close()
+        return telemetry.frame
+    try:
+        host, port = banner(process)[0].split()[-1].rsplit(":", 1)
+        assert run(go(host, int(port))) > 0
     finally:
         process.kill()
 

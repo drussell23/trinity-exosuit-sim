@@ -54,6 +54,9 @@ constexpr auto kFields = std::to_array<FieldCase>({
     {.member = &E::wow_contact_gap_m, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_CONTACT_GAP_M_FIELD},
     {.member = &E::wow_drop_speed_m_s, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_DROP_SPEED_M_S_FIELD},
     {.member = &E::fault_lift_rise_n_per_s, .field = EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD},
+    {.member = &E::fallen_quiet_s, .field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_QUIET_S_FIELD},
+    {.member = &E::fallen_window_s, .field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD},
+    {.member = &E::fallen_min_contact_fraction, .field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD},
 });
 static_assert(kFields.size() + 1 == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT));
 

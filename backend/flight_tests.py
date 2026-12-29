@@ -69,6 +69,13 @@ SCHEMA = {
                 "slew_n_per_s": POSITIVE},
         "takeoff_fractions": list_of(POSITIVE, 1), "takeoff_s": POSITIVE, "min_climb_m": POSITIVE,
         "max_takeoff_lean_rad": POSITIVE},
+    "fallen": {
+        "lean_rad": POSITIVE, "hover_fractions": list_of(FRACTION, 1), "fall_s": POSITIVE, "max_latch_s": POSITIVE,
+        "max_rise_m": POSITIVE, "laid_gap_m": POSITIVE, "off_s": POSITIVE, "lift_m": POSITIVE,
+        "clip": {"gap_m": POSITIVE, "sinks_m_s": list_of(POSITIVE, 1), "leans_rad": list_of(POSITIVE, 1),
+                 "slides_m_s": list_of(number("finite", math.isfinite), 1), "after_s": POSITIVE, "max_rise_m": POSITIVE,
+                 "max_extra_sink_m_s": POSITIVE},
+        "bank": {"altitude_m": POSITIVE, "leans_rad": list_of(POSITIVE, 1), "after_s": POSITIVE}},
     "flips": {"max_flip_overshoot_rad": POSITIVE},
 }
 

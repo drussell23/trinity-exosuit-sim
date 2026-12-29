@@ -12,7 +12,8 @@
 //      MODE_FAILSAFE_LATCHED (controlled descent; the brain is ignored) until reset.
 //   3. Dead-man watchdog: no fresh command within watchdog_timeout_ms, or body
 //      tilt / rotation rate out of the envelope, flies MODE_FAILSAFE (controlled
-//      descent) until a fresh command arrives inside the envelope.
+//      descent) until a fresh command arrives inside the envelope. Tilted out with the floor under it, the suit
+//      has fallen (docs/specs/step5_fallen_suit.md): no thrust, no torque, and soon MODE_STOPPED until reset upright.
 //   4. Predictive braking barrier: vertical thrust is bounded so the suit can
 //      always stop before the ceiling or the floor, accounting for the braking
 //      acceleration available and the time the slew limit needs to reach it.
@@ -114,10 +115,14 @@ class SafetyLimiter {
         bool known = false;
     };
 
+    static constexpr std::uint64_t kNoContact = std::numeric_limits<std::uint64_t>::max();
+
     static void mark(Tick &tick, exosuit_limit limit) noexcept;
     double advance_clock(std::uint64_t now_ns, Tick &tick) noexcept;
     void screen(const exosuit_suit_state &state, const exosuit_thrust_command *command, Tick &tick) noexcept;
     void latch_stop(exosuit_limit reason) noexcept;
+    void watch_for_fall(const exosuit_suit_state &state, double dt_s) noexcept;
+    void forget_fall() noexcept;
     void latch_failsafe(exosuit_limit reason) noexcept;
     void accept(const exosuit_thrust_command *command, std::uint64_t now_ns, Tick &tick) noexcept;
     [[nodiscard]] Vec3 target(const exosuit_suit_state &state, std::uint64_t now_ns, Tick &tick) noexcept;
@@ -128,6 +133,7 @@ class SafetyLimiter {
     void clear_ground_idle() noexcept;
     [[nodiscard]] bool brain_silent(std::uint64_t now_ns) const noexcept;
     [[nodiscard]] bool telemetry_valid(const exosuit_suit_state &state) const noexcept;
+    [[nodiscard]] bool tilted_out(const exosuit_suit_state &state) const noexcept;
     [[nodiscard]] bool attitude_out(const exosuit_suit_state &state) const noexcept;
     [[nodiscard]] Vec3 failsafe_thrust(const exosuit_suit_state &state) const noexcept;
     [[nodiscard]] Vec3 brake_vertical(Vec3 thrust, const exosuit_suit_state &state, Tick &tick) const noexcept;
@@ -196,6 +202,9 @@ class SafetyLimiter {
     std::uint64_t wow_window_ticks_;            // wow_window_s as whole control ticks (§3.2 lock 1)
     std::uint64_t wow_contacts_needed_;         // the ticks of that window with contact it takes to idle
     std::uint64_t fault_window_ticks_;          // thruster_fault_window_s as whole control ticks (step 5 lock 2)
+    std::uint64_t fallen_quiet_ticks_;          // the fallen suit's settings as whole control ticks
+    std::uint64_t fallen_window_ticks_;
+    std::uint64_t fallen_contacts_needed_;
     AttitudeSettings attitude_;
     VerifyLimits verify_;
     Allocator allocator_;
@@ -215,12 +224,16 @@ class SafetyLimiter {
     exosuit_thrust_command command_{};
     std::uint64_t command_ns_ = 0;
     std::uint64_t wow_contacts_ = 0;            // contact on the last advancing ticks, one bit each, newest lowest
+    std::uint64_t contact_age_ = kNoContact;    // advancing ticks since the last contact
+    std::uint64_t fallen_ticks_ = 0;            // advancing ticks in a row tilted out, up to the window
+    std::uint64_t fallen_contacts_ = 0;         // contact on those, one bit each, newest lowest
     exosuit_thruster_geometry geometry_;
     exosuit_mode mode_ = EXOSUIT_MODE_NOMINAL;
     std::atomic<bool> estop_requested_{false};
     bool holding_ = false;
     bool landing_now_ = false;                  // S4: the reserve was lost (latched until reset)
     bool wow_engaged_ = false;                  // weight-on-wheels ground idle (§3.2)
+    bool lying_ = false;                        // tilted out with the floor under it: no thrust, no torque
     bool have_body_ = false;
     bool bands_known_ = false;                  // seeded from a reading, at the first tick and after a reset
     bool clock_started_ = false;
