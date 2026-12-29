@@ -91,7 +91,8 @@ jobs:
           - {name: aerodynamics, dir: backend/aerodynamics}
           - {name: stream, dir: backend/stream}
           - {name: electrical, dir: backend/electrical}
-          - {name: assets, dir: assets/exosuit}
+          - {name: assets design, dir: assets/exosuit, args: tests/test_design.py}
+          - {name: assets, dir: assets/exosuit, args: --ignore=tests/test_design.py}
           - {name: scripts, dir: scripts}
           - {name: flights, dir: backend/sim3d, args: tests/test_nominal_flight.py tests/test_sensor_noise.py tests/test_thruster_faults.py tests/test_articulation.py tests/test_landing_3d.py}
           - {name: touchdowns, dir: backend/sim3d, args: tests/test_touchdowns.py tests/test_fault_landings.py}
