@@ -385,6 +385,34 @@ def test_stages_match_slsqp_on_500_random_requests(allocator, plant, settings, s
         check_stages(allocator, plant, random_request(rng, plant, weight), settings, dt)
 
 
+def feasible_start(plant: o.Plant, request: o.StageRequest, settings, dt) -> o.StageRequest:
+    """`request` with last tick's setpoints at the least the thrusters can be told: the oracle starts from a point it can use."""
+    least = [o.least_force(t, a, settings["cone_facets"], dt) for t, a in zip(plant.thrusters, request.actual)]
+    size = [float(np.linalg.norm(f)) for f in least]
+    return replace(request, previous=[(n, f / n if n > 0.0 else np.asarray(a[1])) for n, f, a in zip(size, least, request.actual)])
+
+
+def test_a_lift_limit_matches_slsqp_down_to_what_the_thrusters_can_reach(allocator, plant, settings, spec, dt):
+    """Step 5 §11, touching down: 1500 to 2000 N being made and 0 to 980 N asked, or a hover asked for torque. Every stage
+    keeps the limit, no problem is infeasible, and the native point is the oracle's."""
+    rng, weight, held_up = np.random.default_rng(SEED + 9), plant.mass_kg * spec["gravity_m_s2"], 0
+    for case in range(RANDOM_CASES // 2):
+        base = random_request(rng, plant, weight)
+        mask, total = int(rng.integers(0, 15)), sum(t.max_n for t in plant.thrusters)
+        flare = case % 2 == 0
+        made = rng.uniform(1500.0, 2000.0) / total if flare else weight / total
+        actual = [(made * t.max_n, a[1]) for a, t in zip(base.actual, plant.thrusters)]
+        asked = float(rng.uniform(0.0, 980.0)) if flare else weight
+        request = replace(base, mask=mask, actual=actual, force_n=np.array([0.0, asked, 0.0]), lift_limit_n=asked)
+        request = feasible_start(plant, request, settings, dt)
+        check_stages(allocator, plant, request, settings, dt)
+        limit = o.reachable_lift_limit(o.masked(plant, mask), request, settings, dt)
+        lift = allocator.allocate(o.allocation_request(plant, request, dt)).force_n.y
+        assert lift <= limit + 1e-3
+        held_up += limit > asked
+    assert held_up > RANDOM_CASES // 10   # the reachable floor was really needed
+
+
 POINT_AGREES = 1e-3    # scaled (1 is T_max): the null space is held by the regularization alone, so it shows a wrong anchor
 DECAY_TICKS = 60
 

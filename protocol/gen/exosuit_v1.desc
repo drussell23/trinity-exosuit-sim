@@ -1,5 +1,5 @@
 
-º`
+Éc
 exosuit/v1/suit.proto
 exosuit.v1"3
 Vector3
@@ -68,7 +68,7 @@ controlDtS
 sequence (Rsequence.
 thrust_n (2.exosuit.v1.Vector3RthrustN
 heading_rad (R
-headingRad"‘	
+headingRad"Ç
 SafetyEnvelope 
 max_thrust_n (R
 maxThrustN 
@@ -91,7 +91,9 @@ max_temp_c (RmaxTempC9
 failsafe_descent_rate_m_s (RfailsafeDescentRateMS6
 failsafe_rate_gain_per_s (RfailsafeRateGainPerS4
 max_touchdown_speed_m_s (RmaxTouchdownSpeedMS1
-min_moment_reserve_nm (RminMomentReserveNm(
+min_moment_reserve_nm (RminMomentReserveNm9
+thruster_fault_residual_n (RthrusterFaultResidualN5
+thruster_fault_window_s (RthrusterFaultWindowS(
 wow_max_speed_m_s (RwowMaxSpeedMS=
 wow_cutback_thrust_fraction (RwowCutbackThrustFraction=
 wow_takeoff_thrust_fraction (RwowTakeoffThrustFraction)
@@ -99,7 +101,10 @@ max_temp_c (RmaxTempC9
 wow_drop_speed_m_s (RwowDropSpeedMS 
 wow_window_s (R
 wowWindowS7
-wow_min_contact_fraction (RwowMinContactFractionJRwow_debounce_s"J
+wow_min_contact_fraction (RwowMinContactFraction?
+thruster_fault_lag_tolerance (RthrusterFaultLagToleranceL
+#floor_barrier_single_fault_tolerant (RfloorBarrierSingleFaultTolerant3
+fault_lift_rise_n_per_s (RfaultLiftRiseNPerSJRwow_debounce_s"J
 VehicleParams
 mass_kg (RmassKg 
 gravity_m_s2 (R
@@ -111,7 +116,7 @@ gravityMS2"`
 boot_l (2.exosuit.v1.ThrusterSetpointRbootL3
 boot_r (2.exosuit.v1.ThrusterSetpointRbootR3
 palm_l (2.exosuit.v1.ThrusterSetpointRpalmL3
-palm_r (2.exosuit.v1.ThrusterSetpointRpalmR"Ö
+palm_r (2.exosuit.v1.ThrusterSetpointRpalmR"º
 FlightControlConfig
 cone_facets (R
 coneFacets%
@@ -132,8 +137,7 @@ coneFacets%
 #attitude_min_principal_inertia_kgm2 (RattitudeMinPrincipalInertiaKgm2M
 #attitude_inertia_triangle_tolerance (R attitudeInertiaTriangleTolerance9
 authority_regularization (RauthorityRegularization5
-cone_reentry_margin_rad (RconeReentryMarginRad=
-telemetry_clamp_tolerance_n (RtelemetryClampToleranceN2
+cone_reentry_margin_rad (RconeReentryMarginRad2
 unit_vector_tolerance (RunitVectorTolerance@
 attitude_min_phase_margin_deg (RattitudeMinPhaseMarginDeg;
 attitude_min_damping_ratio (RattitudeMinDampingRatio5
@@ -151,7 +155,7 @@ $authority_deadband_faulted_torque_nm (R authorityDeadbandFaultedTorqueNmF
 authority_refresh_lps_per_tick# (RauthorityRefreshLpsPerTickA
 authority_max_extrap_fraction$ (RauthorityMaxExtrapFraction?
 authority_refresh_lead_ticks% (RauthorityRefreshLeadTicks+
-null_space_decay_s& (RnullSpaceDecaySJRauthority_cache_geom_tol"š
+null_space_decay_s& (RnullSpaceDecaySJJRtelemetry_clamp_tolerance_nRauthority_cache_geom_tol"ß
 AllocationRequest3
 	thrusters (2.exosuit.v1.ThrustersR	thrusters5
 actual (2.exosuit.v1.ThrusterSetpointsRactual9
@@ -161,7 +165,11 @@ $authority_deadband_faulted_torque_nm (R authorityDeadbandFaultedTorqueNmF
 attitude (2.exosuit.v1.QuaternionRattitude#
 up (2.exosuit.v1.Vector3Rup
 dt_s (RdtS
-mask	 (Rmask"™
+mask	 (Rmask!
+lift_limited
+ (RliftLimited 
+lift_limit_n (R
+liftLimitN"™
 AllocationResult;
 	setpoints (2.exosuit.v1.ThrusterSetpointsR	setpoints,
 force_n (2.exosuit.v1.Vector3RforceN0
@@ -199,7 +207,7 @@ flags_mask
 
 iterations (R
 iterations(
-deadband_used_nm (RdeadbandUsedNm"»
+deadband_used_nm (RdeadbandUsedNm"ë
 SafetyStatus.
 thrust_n (2.exosuit.v1.Vector3RthrustN-
 verdict (2.exosuit.v1.VerdictRverdict&
@@ -215,7 +223,8 @@ iterations(
 	torque_nm (2.exosuit.v1.Vector3RtorqueNm.
 thruster_fault_mask (RthrusterFaultMask0
 vertical_authority_n (RverticalAuthorityN;
-authority_deadband_used_nm (RauthorityDeadbandUsedNm"ù
+authority_deadband_used_nm (RauthorityDeadbandUsedNm.
+thruster_residual_n (RthrusterResidualN"ù
 ForceBreakdown*
 lift_n (2.exosuit.v1.Vector3RliftN*
 drag_n (2.exosuit.v1.Vector3RdragN.

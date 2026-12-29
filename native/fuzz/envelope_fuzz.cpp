@@ -17,6 +17,9 @@ namespace {
 
 using exosuit::fuzz::ByteReader;
 
+// The highest field number, not how many there are: 20 is retired.
+constexpr std::int32_t kLastEnvelopeField = EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD;
+
 void require(bool held) {
     if (!held) {
         std::abort();
@@ -29,9 +32,14 @@ exosuit_safety_envelope envelope(ByteReader &in) {
                           &e.max_angular_rate_rad_s, &e.min_altitude_m, &e.max_altitude_m, &e.max_descent_rate_m_s,
                           &e.watchdog_timeout_ms, &e.min_battery_soc, &e.max_temp_c, &e.max_quaternion_norm_error,
                           &e.brake_authority_fraction, &e.failsafe_descent_rate_m_s, &e.failsafe_rate_gain_per_s,
-                          &e.max_touchdown_speed_m_s, &e.min_moment_reserve_nm}) {
+                          &e.max_touchdown_speed_m_s, &e.min_moment_reserve_nm, &e.wow_max_speed_m_s,
+                          &e.wow_cutback_thrust_fraction, &e.wow_takeoff_thrust_fraction, &e.wow_contact_gap_m,
+                          &e.wow_drop_speed_m_s, &e.wow_window_s, &e.wow_min_contact_fraction,
+                          &e.thruster_fault_residual_n, &e.thruster_fault_window_s, &e.thruster_fault_lag_tolerance,
+                          &e.fault_lift_rise_n_per_s}) {
         *field = in.take<double>();
     }
+    e.floor_barrier_single_fault_tolerant = (in.take<std::uint8_t>() & 1U) != 0U;
     return e;
 }
 
@@ -63,7 +71,7 @@ void fly_a_little(const exosuit::SafetyLimiter::Arming &a) {
 bool names_a_field(const exosuit_envelope_fault &f) {
     switch (f.message) {
     case EXOSUIT_FAULT_ENVELOPE:
-        return f.field >= 1 && f.field <= EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT;
+        return f.field >= 1 && f.field <= kLastEnvelopeField;
     case EXOSUIT_FAULT_VEHICLE:
         return f.field >= 1 && f.field <= EXOSUIT_VEHICLE_PARAMS_FIELD_COUNT;
     case EXOSUIT_FAULT_FLIGHT_CONTROL:

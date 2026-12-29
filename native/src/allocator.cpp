@@ -64,7 +64,7 @@ Allocator::Allocator(const exosuit_flight_control_config &config, double control
 
 bool Allocator::request_valid(const exosuit_allocation_request &request) const noexcept {
     if (request.mask > kAllSlots || !unit(request.up) || !unit(request.attitude) || !finite(request.force_n) ||
-        !finite(request.torque_nm) || !std::isfinite(request.dt_s) ||
+        !finite(request.torque_nm) || !std::isfinite(request.dt_s) || !std::isfinite(request.lift_limit_n) ||
         std::abs(request.dt_s - settings_.dt_s) > kDtTolerance * settings_.dt_s) {
         return false;
     }
@@ -97,11 +97,22 @@ exosuit_allocation_result Allocator::allocate(const exosuit_allocation_request &
     return out;
 }
 
-// The three stages in order on the shared thruster rows; the last completed stage's variables.
-QpVector Allocator::run_stages(const exosuit_allocation_request &request, exosuit_allocation_result &out) noexcept {
+// The rows every stage shares: each thruster's own, then the lift limit when there is one.
+void Allocator::build_base_rows(const exosuit_allocation_request &request) noexcept {
     reset(problem_, 3 * plant_.count);
     add_thruster_rows(problem_, plant_, settings_, true);
+    layout_ = plant_.mask;
+    if (request.lift_limited) {
+        add_inequality(problem_, wrench_row(plant_, plant_.up, kZero),
+                       reachable_lift_limit_n(plant_, settings_, request.lift_limit_n));
+        layout_ |= std::uint64_t{1} << kThrusterSlots;
+    }
     base_rows_ = problem_.inequalities;
+}
+
+// The three stages in order on the shared thruster rows; the last completed stage's variables.
+QpVector Allocator::run_stages(const exosuit_allocation_request &request, exosuit_allocation_result &out) noexcept {
+    build_base_rows(request);
     const QpVector previous = previous_vars(plant_);
     const Wrench start = wrench_of(plant_, previous);
     // Stage 1 pulls toward last tick less a share of what cancels out; each later stage toward the one before.
@@ -135,12 +146,12 @@ Allocator::StageRun Allocator::run_stage(std::size_t stage, const exosuit_alloca
     add_pins(stage, pinned);
     stage_objective(stage, request);
     // As the LPs: a cold stage takes its first hints from the stage before it, on the same base rows and
-    // mask this tick (the pins come after the base rows, so the indices agree).
-    if (stage > 0 && stage_warm_[stage].key != plant_.mask && stage_warm_[stage - 1].key == plant_.mask) {
+    // layout this tick (the pins come after the base rows, so the indices agree).
+    if (stage > 0 && stage_warm_[stage].key != layout_ && stage_warm_[stage - 1].key == layout_) {
         stage_warm_[stage] = stage_warm_[stage - 1];
     }
     StageRun run;
-    run.outcome = solver_.solve(problem_, stage_warm_[stage], plant_.mask, settings_.max_iterations);
+    run.outcome = solver_.solve(problem_, stage_warm_[stage], layout_, settings_.max_iterations);
     run.wrench = wrench_of(plant_, run.outcome.x);
     return run;
 }

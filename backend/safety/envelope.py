@@ -2,7 +2,7 @@
 envelope.py -- load the safety envelope and fail closed.
 
 config/safety_envelope.yaml must name every SafetyEnvelope field of suit.proto,
-no other key, each a finite number. Anything else raises EnvelopeError before a
+no other key, each a finite number, or true/false for a switch. Anything else raises EnvelopeError before a
 limiter is ever created; the native library then applies the range and
 consistency rules (native/src/envelope.cpp, the one place they live) and refuses
 to arm if any fails.
@@ -18,7 +18,7 @@ from typing import Any, Mapping, Optional
 
 import yaml
 
-from .abi import REPO_ROOT, field_names
+from .abi import MANIFEST, REPO_ROOT
 
 ENVELOPE_PATH = REPO_ROOT / "config" / "safety_envelope.yaml"
 
@@ -35,19 +35,25 @@ def _finite_number(name: str, value: Any) -> float:
     return float(value)
 
 
-def validate_envelope(values: Any) -> dict[str, float]:
-    """The envelope as {field: float}, or EnvelopeError naming what is wrong."""
+def _switch(name: str, value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise EnvelopeError(f"{name} must be true or false, got {value!r}")
+    return value
+
+
+def validate_envelope(values: Any) -> dict[str, float | bool]:
+    """The envelope as {field: value}, or EnvelopeError naming what is wrong."""
     if not isinstance(values, Mapping):
         raise EnvelopeError(f"the envelope must be a mapping of bounds, got {type(values).__name__}")
-    required = field_names("SafetyEnvelope")
+    required = {f["name"]: f["kind"] for f in MANIFEST["messages"]["SafetyEnvelope"]["fields"]}
     missing = [name for name in required if name not in values]
     unknown = sorted(set(values) - set(required))
     if missing or unknown:
         raise EnvelopeError(f"envelope fields missing: {missing or 'none'}; unknown: {unknown or 'none'}")
-    return {name: _finite_number(name, values[name]) for name in required}
+    return {name: (_switch if kind == "bool" else _finite_number)(name, values[name]) for name, kind in required.items()}
 
 
-def load_envelope(path: Optional[Path] = None) -> dict[str, float]:
+def load_envelope(path: Optional[Path] = None) -> dict[str, float | bool]:
     """Read and validate the envelope file (default config/safety_envelope.yaml)."""
     source = Path(path) if path is not None else ENVELOPE_PATH
     try:

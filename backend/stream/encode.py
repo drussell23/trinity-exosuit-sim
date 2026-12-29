@@ -42,6 +42,7 @@ def _safety(target: Any, status: Any) -> None:
     target.thruster_fault_mask = int(status.thruster_fault_mask)
     target.vertical_authority_n = float(status.vertical_authority_n)
     target.authority_deadband_used_nm = float(status.authority_deadband_used_nm)
+    target.thruster_residual_n = float(status.thruster_residual_n)
 
 
 def _intent(target: Any, goal: Any) -> None:

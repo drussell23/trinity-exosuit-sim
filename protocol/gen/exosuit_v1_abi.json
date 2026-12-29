@@ -465,6 +465,16 @@
           "kind": "double"
         },
         {
+          "name": "thruster_fault_residual_n",
+          "number": 18,
+          "kind": "double"
+        },
+        {
+          "name": "thruster_fault_window_s",
+          "number": 19,
+          "kind": "double"
+        },
+        {
           "name": "wow_max_speed_m_s",
           "number": 21,
           "kind": "double"
@@ -497,6 +507,21 @@
         {
           "name": "wow_min_contact_fraction",
           "number": 27,
+          "kind": "double"
+        },
+        {
+          "name": "thruster_fault_lag_tolerance",
+          "number": 28,
+          "kind": "double"
+        },
+        {
+          "name": "floor_barrier_single_fault_tolerant",
+          "number": 29,
+          "kind": "bool"
+        },
+        {
+          "name": "fault_lift_rise_n_per_s",
+          "number": 30,
           "kind": "double"
         }
       ]
@@ -656,11 +681,6 @@
           "kind": "double"
         },
         {
-          "name": "telemetry_clamp_tolerance_n",
-          "number": 19,
-          "kind": "double"
-        },
-        {
           "name": "unit_vector_tolerance",
           "number": 20,
           "kind": "double"
@@ -806,6 +826,16 @@
           "name": "mask",
           "number": 9,
           "kind": "uint64"
+        },
+        {
+          "name": "lift_limited",
+          "number": 10,
+          "kind": "bool"
+        },
+        {
+          "name": "lift_limit_n",
+          "number": 11,
+          "kind": "double"
         }
       ]
     },
@@ -1049,6 +1079,11 @@
         {
           "name": "authority_deadband_used_nm",
           "number": 14,
+          "kind": "double"
+        },
+        {
+          "name": "thruster_residual_n",
+          "number": 15,
           "kind": "double"
         }
       ]

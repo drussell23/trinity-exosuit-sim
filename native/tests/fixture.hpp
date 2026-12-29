@@ -1,5 +1,5 @@
-// fixture.hpp -- a nominal envelope, vehicle, arming and state the native tests start from, and an ideal
-// actuator (Suit) whose thrusters report making exactly what the limiter last told them.
+// fixture.hpp -- a nominal envelope, vehicle, arming and state the native tests start from, and a limiter (Suit) whose
+// thrusters do as they are told, exactly as fast as they are rated.
 #ifndef EXOSUIT_TESTS_FIXTURE_HPP
 #define EXOSUIT_TESTS_FIXTURE_HPP
 
@@ -7,9 +7,12 @@
 
 #include "exosuit/allocation_geometry.hpp"
 #include "exosuit/ffi.h"
+#include "exosuit/attitude.hpp"
 #include "exosuit/safety_limiter.hpp"
+#include "exosuit/thrust_band.hpp"
 #include "exosuit/vec3.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -25,9 +28,12 @@ inline exosuit_safety_envelope envelope() noexcept {
             .min_battery_soc = 0.15, .max_temp_c = 85.0, .max_quaternion_norm_error = 0.01,
             .brake_authority_fraction = 0.8, .failsafe_descent_rate_m_s = 2.0,
             .failsafe_rate_gain_per_s = 1.5, .max_touchdown_speed_m_s = 0.5, .min_moment_reserve_nm = 20.0,
+            .thruster_fault_residual_n = 60.0, .thruster_fault_window_s = 0.03,
             .wow_max_speed_m_s = 0.05, .wow_cutback_thrust_fraction = 1.01,
             .wow_takeoff_thrust_fraction = 1.05, .wow_contact_gap_m = 0.02, .wow_drop_speed_m_s = 0.30,
             .wow_window_s = 0.20, .wow_min_contact_fraction = 0.10,
+            .thruster_fault_lag_tolerance = 0.5, .floor_barrier_single_fault_tolerant = true,
+            .fault_lift_rise_n_per_s = 300.0,
     };
 }
 
@@ -69,11 +75,49 @@ inline exosuit_thrust_command command(std::uint64_t sequence, Vec3 thrust_n, dou
     return {.sequence = sequence, .thrust_n = thrust_n, .heading_rad = heading_rad};
 }
 
-// A limiter whose thrusters make exactly what they were last told (ideal actuators, as the Python harnesses fly
-// until step 4): each tick's measured thrust is last tick's applied setpoint.
+// Four healthy thrusters: LIVE ones with exactly their rated lag and gimbal rate, each nozzle riding its segment; a point
+// mass's make each setpoint at once. A thruster quicker than it says it is would rightly be masked as faulty (step 5).
+class HealthyThrusters {
+  public:
+    explicit HealthyThrusters(exosuit_thruster_geometry geometry) noexcept : live_(geometry == EXOSUIT_THRUSTER_GEOMETRY_LIVE) {}
+
+    // `s` with the readings of thrusters told `applied` for the `dt_s` that led to it.
+    void fly(exosuit_suit_state &s, const exosuit_thruster_setpoints &applied, double dt_s) noexcept {
+        const Mat3 body = rotation_of(s.attitude);
+        const Mat3 turn = compose(body, transpose(body_));
+        for (std::size_t i = 0; i < kThrusterSlots; ++i) {
+            const exosuit_thruster_state &t = slot_state(s.thrusters, i);
+            ThrustBand &made = made_[i];
+            const exosuit_thruster_setpoint &told = slot_setpoint(applied, i);
+            if (!live_ || !flown_) {
+                made = {.direction = live_ ? t.neutral_axis : told.direction, .axis = t.neutral_axis,
+                        .least_n = live_ ? 0.0 : told.thrust_n, .most_n = live_ ? 0.0 : told.thrust_n, .aim_error_rad = 0.0,};
+            } else if (dt_s > 0.0) {
+                made = carried_band(advanced_band(made, t, told, 0.0, dt_s), turn, t.neutral_axis);
+            }
+        }
+        body_ = body;
+        flown_ = true;
+        report(s);
+    }
+
+    void report(exosuit_suit_state &s) const noexcept {
+        for (std::size_t i = 0; i < kThrusterSlots; ++i) {
+            slot_state(s.thrusters, i).measured_thrust_n = made_[i].direction * made_[i].least_n;
+        }
+    }
+
+  private:
+    std::array<ThrustBand, kThrusterSlots> made_{};
+    Mat3 body_ = kIdentity;
+    bool live_;
+    bool flown_ = false;
+};
+
+// A limiter flying healthy thrusters: each tick reads what they made of last tick's setpoints.
 class Suit {
   public:
-    explicit Suit(const SafetyLimiter::Arming &a = arming()) {
+    explicit Suit(const SafetyLimiter::Arming &a = arming()) : thrusters_(a.geometry) {
         exosuit_envelope_fault fault{};
         limiter_ = SafetyLimiter::create(a, fault);
     }
@@ -81,21 +125,20 @@ class Suit {
     [[nodiscard]] bool armed() const noexcept { return limiter_ != nullptr; }
 
     exosuit_safety_status evaluate(exosuit_suit_state s, const exosuit_thrust_command *c, std::uint64_t now) noexcept {
-        echo(s);
-        const exosuit_safety_status out = limiter_->evaluate(s, c, now);
-        applied_ = out.applied;
-        return out;
+        thrusters_.fly(s, applied_, now > last_ns_ ? static_cast<double>(now - last_ns_) * 1e-9 : 0.0);
+        return evaluate_raw(s, c, now);
     }
 
-    // One tick with `s` exactly as given (an injected reading): no echo, but its applied setpoints are kept.
+    // One tick with `s` exactly as given (an injected reading), its applied setpoints kept.
     exosuit_safety_status evaluate_raw(const exosuit_suit_state &s, const exosuit_thrust_command *c,
                                        std::uint64_t now) noexcept {
         const exosuit_safety_status out = limiter_->evaluate(s, c, now);
         applied_ = out.applied;
+        last_ns_ = now;
         return out;
     }
 
-    // `s` with this tick's echo: what evaluate() would send, for a test to change before evaluate_raw().
+    // `s` as a point mass's thrusters would report it next, for a test to change before evaluate_raw().
     [[nodiscard]] exosuit_suit_state echoed(exosuit_suit_state s) const noexcept {
         echo(s);
         return s;
@@ -103,7 +146,7 @@ class Suit {
 
     void request_estop() noexcept { limiter_->request_estop(); }
     [[nodiscard]] bool reset_estop(exosuit_suit_state s) noexcept {
-        echo(s);
+        thrusters_.report(s);
         return limiter_->reset_estop(s);
     }
     [[nodiscard]] exosuit_mode mode() const noexcept { return limiter_->mode(); }
@@ -117,7 +160,9 @@ class Suit {
     }
 
     std::unique_ptr<SafetyLimiter> limiter_;
+    HealthyThrusters thrusters_;
     exosuit_thruster_setpoints applied_{};
+    std::uint64_t last_ns_ = 0;
 };
 
 }  // namespace exosuit::test

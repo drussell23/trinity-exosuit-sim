@@ -54,6 +54,16 @@
     "Vector3",
     "LABEL_OPTIONAL"
   ],
+  "AllocationRequest.lift_limit_n": [
+    11,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AllocationRequest.lift_limited": [
+    10,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
   "AllocationRequest.mask": [
     9,
     "TYPE_UINT64",
@@ -740,6 +750,16 @@
     "TYPE_DOUBLE",
     "LABEL_OPTIONAL"
   ],
+  "SafetyEnvelope.fault_lift_rise_n_per_s": [
+    30,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.floor_barrier_single_fault_tolerant": [
+    29,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
   "SafetyEnvelope.max_altitude_m": [
     7,
     "TYPE_DOUBLE",
@@ -802,6 +822,21 @@
   ],
   "SafetyEnvelope.min_thrust_n": [
     2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.thruster_fault_lag_tolerance": [
+    28,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.thruster_fault_residual_n": [
+    18,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.thruster_fault_window_s": [
+    19,
     "TYPE_DOUBLE",
     "LABEL_OPTIONAL"
   ],
@@ -903,6 +938,11 @@
   "SafetyStatus.thruster_fault_mask": [
     12,
     "TYPE_UINT64",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyStatus.thruster_residual_n": [
+    15,
+    "TYPE_DOUBLE",
     "LABEL_OPTIONAL"
   ],
   "SafetyStatus.torque_nm": [

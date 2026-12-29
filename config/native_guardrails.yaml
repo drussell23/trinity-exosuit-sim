@@ -6,3 +6,9 @@ max_function_lines: 30
 presets: [dev, asan-ubsan, tsan, release, fuzz]
 # Seconds each libFuzzer target runs in the fuzz preset.
 fuzz_seconds: 60
+# Presets with tests labelled `timing`: they run alone, after every other test of the preset has finished.
+timed_presets: [release]
+# Tests run side by side, one per logical core, as long as the workers fit in this share of the machine's memory.
+# The most any test process used under a sanitizer was 83 MB (2026-12-27); a worker is counted as much more.
+test_worker_memory_mb: 512
+test_memory_share: 0.5

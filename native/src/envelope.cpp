@@ -81,9 +81,14 @@ constexpr auto kEnvelopeRules = std::to_array<EnvelopeRule>({
     {.field = EXOSUIT_SAFETY_ENVELOPE_WOW_DROP_SPEED_M_S_FIELD, .member = &E::wow_drop_speed_m_s, .range = kPositive},
     {.field = EXOSUIT_SAFETY_ENVELOPE_WOW_WINDOW_S_FIELD, .member = &E::wow_window_s, .range = kPositive},
     {.field = EXOSUIT_SAFETY_ENVELOPE_WOW_MIN_CONTACT_FRACTION_FIELD, .member = &E::wow_min_contact_fraction, .range = kShare},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_RESIDUAL_N_FIELD, .member = &E::thruster_fault_residual_n, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD, .member = &E::thruster_fault_window_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_LAG_TOLERANCE_FIELD, .member = &E::thruster_fault_lag_tolerance, .range = kFractionBelowOne},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD, .member = &E::fault_lift_rise_n_per_s, .range = kPositive},
 });
-static_assert(kEnvelopeRules.size() == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT),
-              "every SafetyEnvelope field in suit.proto needs a rule here");
+constexpr std::size_t kEnvelopeSwitches = 1;  // floor_barrier_single_fault_tolerant: a bool has no range
+static_assert(kEnvelopeRules.size() + kEnvelopeSwitches == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT),
+              "every SafetyEnvelope number in suit.proto needs a rule here");
 
 constexpr exosuit_envelope_fault kNoFault{.message = EXOSUIT_FAULT_NONE, .field = 0};
 
@@ -179,7 +184,6 @@ constexpr auto kFlightRules = std::to_array<FlightRule>({
     {.field = EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_LOG_SERIES_ANGLE_RAD_FIELD, .member = &F::attitude_log_series_angle_rad, .range = kPositive},
     {.field = EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_MIN_PRINCIPAL_INERTIA_KGM2_FIELD, .member = &F::attitude_min_principal_inertia_kgm2, .range = kPositive},
     {.field = EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_INERTIA_TRIANGLE_TOLERANCE_FIELD, .member = &F::attitude_inertia_triangle_tolerance, .range = kPositive},
-    {.field = EXOSUIT_FLIGHT_CONTROL_CONFIG_TELEMETRY_CLAMP_TOLERANCE_N_FIELD, .member = &F::telemetry_clamp_tolerance_n, .range = kNonNegative},
     {.field = EXOSUIT_FLIGHT_CONTROL_CONFIG_UNIT_VECTOR_TOLERANCE_FIELD, .member = &F::unit_vector_tolerance, .range = kOpenUnit},
     {.field = EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_MIN_PHASE_MARGIN_DEG_FIELD, .member = &F::attitude_min_phase_margin_deg, .range = kRightAngleDeg},
     {.field = EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_MIN_DAMPING_RATIO_FIELD, .member = &F::attitude_min_damping_ratio, .range = kPositive},
@@ -326,6 +330,18 @@ exosuit_envelope_fault check_geometry(const E &envelope, const exosuit_thrusters
     return kNoFault;
 }
 
+// The windows as control ticks. Ground idle must see at least one whole tick; a fault window shorter than one means the
+// first bad reading masks.
+exosuit_envelope_fault check_windows(const E &envelope, double control_dt_s) noexcept {
+    if (envelope.wow_window_s < control_dt_s || !window_fits(envelope.wow_window_s, control_dt_s)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_WOW_WINDOW_S_FIELD);
+    }
+    if (!window_fits(envelope.thruster_fault_window_s, control_dt_s)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD);
+    }
+    return kNoFault;
+}
+
 }  // namespace
 
 std::uint64_t whole_ticks(double ticks) noexcept {
@@ -333,9 +349,9 @@ std::uint64_t whole_ticks(double ticks) noexcept {
     return std::max<std::uint64_t>(1U, static_cast<std::uint64_t>(std::ceil(shaved)));
 }
 
-bool contact_window_fits(double window_s, double control_dt_s) noexcept {
+bool window_fits(double window_s, double control_dt_s) noexcept {
     const double ticks = window_s / control_dt_s;
-    return ticks >= 1.0 && ticks < static_cast<double>(kContactWindowTicks) + 1.0 && whole_ticks(ticks) <= kContactWindowTicks;
+    return ticks < static_cast<double>(kWindowTicks) + 1.0 && whole_ticks(ticks) <= kWindowTicks;
 }
 
 double facet_gap_rad(double cone_half_angle_rad, std::uint64_t facets) noexcept {
@@ -372,8 +388,8 @@ exosuit_envelope_fault check_arming(const exosuit_safety_envelope &envelope, con
                                     const exosuit_flight_control_config &config, const exosuit_thrusters &thrusters,
                                     double control_dt_s, exosuit_thruster_geometry geometry) noexcept {
     exosuit_envelope_fault fault = check_envelope(envelope, vehicle);
-    if (fault.message == EXOSUIT_FAULT_NONE && !contact_window_fits(envelope.wow_window_s, control_dt_s)) {
-        fault = envelope_fault(EXOSUIT_SAFETY_ENVELOPE_WOW_WINDOW_S_FIELD);
+    if (fault.message == EXOSUIT_FAULT_NONE) {
+        fault = check_windows(envelope, control_dt_s);
     }
     if (fault.message == EXOSUIT_FAULT_NONE) {
         fault = check_flight_control(config, thrusters, control_dt_s);

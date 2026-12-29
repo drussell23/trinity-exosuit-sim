@@ -6,12 +6,15 @@
 #include "exosuit/allocator.hpp"
 #include "exosuit/attitude.hpp"
 #include "exosuit/safety_limiter.hpp"
+#include "exosuit/thrust_band.hpp"
 #include "exosuit/verification.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <optional>
 
 namespace exosuit {
 namespace {
@@ -72,15 +75,18 @@ bool SafetyLimiter::state_physical(const exosuit_suit_state &state) const noexce
 }
 
 // Lock 3: this tick's thrusters as the allocator needs them. POINT_MASS reads the body-frame axes in last tick's
-// ideal body (R_d(k-1)); LIVE reads the world axes as measured, and a held direction rides the measured body step.
+// ideal body (R_d(k-1)); LIVE reads the world axes as measured, and each nozzle's direction rides its segment.
 void SafetyLimiter::condition(const exosuit_suit_state &state, Tick &tick) noexcept {
     const bool point_mass = geometry_ == EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS;
     const Mat3 frame = point_mass ? body_prev_ : kIdentity;
-    const Mat3 now = rotation_of(state.attitude);
-    const Mat3 turn = point_mass || !have_body_ ? kIdentity : compose(now, transpose(body_prev_));
+    const Mat3 turn = point_mass || !have_body_ ? kIdentity : compose(rotation_of(state.attitude), transpose(body_prev_));
     for (std::size_t i = 0; i < kThrusterSlots; ++i) {
-        condition_slot(state, i, frame, turn);
+        const exosuit_thruster_state &in = slot_state(state.thrusters, i);
+        condition_slot(state, i, frame);
+        track_band(i, in.measured_thrust_n, turn, tick.dt_s);
+        judge_slot(i, in, tick);
     }
+    bands_known_ = true;
     request_.previous = applied_;
     request_.mask = mask_;
     if (mask_ != 0U) {
@@ -88,8 +94,7 @@ void SafetyLimiter::condition(const exosuit_suit_state &state, Tick &tick) noexc
     }
 }
 
-void SafetyLimiter::condition_slot(const exosuit_suit_state &state, std::size_t i, const Mat3 &frame,
-                                   const Mat3 &turn) noexcept {
+void SafetyLimiter::condition_slot(const exosuit_suit_state &state, std::size_t i, const Mat3 &frame) noexcept {
     const exosuit_thruster_state &in = slot_state(state.thrusters, i);
     exosuit_thruster_state &t = slot_state(request_.thrusters, i);
     t = in;
@@ -97,38 +102,39 @@ void SafetyLimiter::condition_slot(const exosuit_suit_state &state, std::size_t 
     if (geometry_ == EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS) {
         t.time_constant_s = 0.0;  // a point mass makes its setpoint at once
     }
-    if (!in.healthy) {
-        mask_ |= slot_bit(i);
-    }
-    slot_setpoint(request_.actual, i) = condition_actual(i, t, in.measured_thrust_n, turn);  // world, both modes
-    t.healthy = !masked(i);
 }
 
-// The direction a slot keeps when it makes no thrust of its own: its last applied one, carried by the body
-// (lock 1), or its axis on the first tick.
-Vec3 SafetyLimiter::held_direction(std::size_t i, const exosuit_thruster_state &t, const Mat3 &turn) const noexcept {
-    return have_body_ ? unit_vec(apply(turn, slot_setpoint(applied_, i).direction)) : t.neutral_axis;
+// What thruster i may be making (step 5 locks 1 and 2), started from its first reading and moved on by what it was last
+// told; the allocator reads the sensor through it, never raw. A stalled clock (dt 0) moves nothing on. A point mass's
+// setpoints are world directions already, so only a LIVE band is carried.
+void SafetyLimiter::track_band(std::size_t i, Vec3 measured, const Mat3 &turn, double dt_s) noexcept {
+    const exosuit_thruster_state &t = slot_state(request_.thrusters, i);
+    ThrustBand &band = bands_[i];
+    if (!bands_known_) {
+        band = seeded_band(t, measured, envelope_.thruster_fault_residual_n);
+    } else if (dt_s > 0.0) {
+        band = advanced_band(band, t, slot_setpoint(applied_, i), envelope_.thruster_fault_lag_tolerance, dt_s);
+    }
+    if (geometry_ == EXOSUIT_THRUSTER_GEOMETRY_LIVE && bands_known_) {
+        band = carried_band(band, turn, t.neutral_axis);
+    }
+    slot_setpoint(request_.actual, i) = within_band(band, measured);  // world, both modes
 }
 
-// A measured thrust over T_max by at most telemetry_clamp_tolerance_n is clamped to T_max; further over, or
-// pointing outside the true cone by more than cone_reentry_margin_rad, the slot is masked (a thruster fault).
-exosuit_thruster_setpoint SafetyLimiter::condition_actual(std::size_t i, const exosuit_thruster_state &t,
-                                                          Vec3 measured, const Mat3 &turn) noexcept {
-    const double size = stable_norm(measured);
-    const Vec3 held = held_direction(i, t, turn);
-    if (size > t.max_thrust_n + flight_.telemetry_clamp_tolerance_n) {
-        mask_ |= slot_bit(i);
-        return {.thrust_n = 0.0, .direction = held};
+// The one judge of a thruster (step 5 P-2, P-3): masked at once when it says it is unhealthy, or once its raw reading has been
+// more than thruster_fault_residual_n off its band for the whole window, tick after tick. A stalled clock counts nothing.
+void SafetyLimiter::judge_slot(std::size_t i, const exosuit_thruster_state &in, Tick &tick) noexcept {
+    if (!masked(i)) {
+        const double residual_n = band_residual_n(bands_[i], in.measured_thrust_n);
+        tick.residual_n = std::max(tick.residual_n, residual_n);
+        if (tick.dt_s > 0.0) {
+            off_band_ticks_[i] = residual_n > envelope_.thruster_fault_residual_n ? off_band_ticks_[i] + 1U : 0U;
+        }
+        if (!in.healthy || off_band_ticks_[i] >= fault_window_ticks_) {
+            mask_ |= slot_bit(i);
+        }
     }
-    if (size <= flight_.direction_epsilon_n) {
-        return {.thrust_n = size, .direction = held};
-    }
-    const Vec3 direction = measured * (1.0 / size);
-    const double off_axis = std::acos(std::clamp(dot(direction, t.neutral_axis), -1.0, 1.0));
-    if (off_axis > t.cone_half_angle_rad + flight_.cone_reentry_margin_rad) {
-        mask_ |= slot_bit(i);
-    }
-    return {.thrust_n = std::min(size, t.max_thrust_n), .direction = direction};
+    slot_state(request_.thrusters, i).healthy = !masked(i);
 }
 
 // The LPs on this tick's conditioned thrusters. A point mass holds no moment reserve (S1): its seven targets are
@@ -169,7 +175,47 @@ void SafetyLimiter::update_authority(const exosuit_suit_state &state, Tick &tick
 void SafetyLimiter::take_authority(const exosuit_authority_result &r) noexcept {
     authority_ = {.vertical_n = r.vertical_authority_n, .lower_n = r.min_holdable_n,
                   .zero_torque_n = r.zero_torque.feasible ? r.zero_torque.upper_n : 0.0,
+                  .after_fault_n = authority_.after_fault_n,
                   .deadband_used_nm = r.deadband_used_nm, .known = true,};
+}
+
+// The lift the floor barrier may count on after a fault (step 5 Q-2). Until one: the least lift, over the single faults, that
+// would be left to land with, each fault's zero-torque lift at this tick's pose, which is what landing now brakes with. The
+// moment reserve does not enter: whether it holds after a fault flips as the limbs move, and the plan would jump with it.
+// Once a thruster has failed, or landing now: the live authority. Lift under the weight cannot be braked with, so it is not
+// counted. A solve that fails keeps the last answer.
+void SafetyLimiter::track_fault_lift(const exosuit_suit_state &state, Tick &tick) noexcept {
+    if (!envelope_.floor_barrier_single_fault_tolerant) {
+        return;
+    }
+    if (mask_ != 0U || landing_now_) {
+        count_on(brakeable_lift_n(brake_authority_n()), tick.dt_s);
+        return;
+    }
+    exosuit_authority_request request = authority_request(state);
+    double least = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < kThrusterSlots; ++i) {
+        request.mask = slot_bit(i);
+        const std::optional<double> left = allocator_.zero_torque_lift(request);
+        if (!left) {
+            mark(tick, EXOSUIT_LIMIT_ALLOCATION);
+            return;
+        }
+        least = std::min(least, brakeable_lift_n(*left));
+    }
+    count_on(least, tick.dt_s);
+}
+
+// The lift the envelope lets the suit use of `lift_n`; infinite (no limit to count) when it does not exceed the weight.
+double SafetyLimiter::brakeable_lift_n(double lift_n) const noexcept {
+    const double lift = std::min(envelope_.max_thrust_n, lift_n);
+    return (lift / vehicle_.mass_kg) > vehicle_.gravity_m_s2 ? lift : std::numeric_limits<double>::infinity();
+}
+
+// Falls at once, rises slowly: the lift left swings with the arms, and a stop planned at the front of a swing would be too
+// late at the back. Infinite before the first solve, so the first answer is taken as it is.
+void SafetyLimiter::count_on(double lift_n, double dt_s) noexcept {
+    authority_.after_fault_n = std::min(lift_n, authority_.after_fault_n + (envelope_.fault_lift_rise_n_per_s * dt_s));
 }
 
 // S4: lower <= W <= A_v.
@@ -241,6 +287,10 @@ void SafetyLimiter::allocate(const exosuit_suit_state &state, Vec3 force, Vec3 t
     request_.attitude = unit_quat(state.attitude);
     request_.up = kUp;
     request_.dt_s = control_dt_s_;
+    // On the floor, balancing may move thrust about and turn the nozzles but not add lift: torque comes first, so a boot
+    // landing off centre used to buy its torque with 400 N of lift and hop (step 5 §11).
+    request_.lift_limited = tick.lift_limited;
+    request_.lift_limit_n = std::min(dot(force, kUp), vehicle_.mass_kg * vehicle_.gravity_m_s2);
     const exosuit_allocation_result r = allocator_.allocate(request_);
     if ((r.flags_mask & kUnattained) != 0U) {
         mark(tick, EXOSUIT_LIMIT_ALLOCATION);

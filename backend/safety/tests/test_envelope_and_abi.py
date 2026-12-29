@@ -155,3 +155,9 @@ def test_function_size_limit_is_one_number():
     tidy = (abi.REPO_ROOT / "native" / ".clang-tidy").read_text()
     threshold = re.search(r"readability-function-size\.LineThreshold:\s*(\d+)", tidy)
     assert threshold and int(threshold.group(1)) == policy["max_function_lines"]
+
+
+@pytest.mark.parametrize("value", [1, 0, 1.0, "true", None])
+def test_a_switch_is_only_true_or_false(value):
+    with pytest.raises(EnvelopeError, match="floor_barrier_single_fault_tolerant must be true or false"):
+        validate_envelope({**load_envelope(), "floor_barrier_single_fault_tolerant": value})

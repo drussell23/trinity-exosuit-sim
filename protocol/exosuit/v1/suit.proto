@@ -122,7 +122,8 @@ message SafetyEnvelope {
   double failsafe_rate_gain_per_s = 15;  // how fast the failsafe corrects its sink rate
   double max_touchdown_speed_m_s = 16;   // sink rate the suit may meet the floor with (landing), (0, max_descent_rate]
   double min_moment_reserve_nm = 17;     // moment kept on every axis while holding weight; below it: land now
-  // 18-19 (thruster_fault_residual_n, thruster_fault_window_s) ship with step 5's residual detector
+  double thruster_fault_residual_n = 18;    // > 0: a healthy thruster's reading is within this of what it makes
+  double thruster_fault_window_s = 19;      // a residual over that for this long masks the thruster (at most 64 control ticks)
   // Weight-on-wheels ground idle (docs/specs/step4_mujoco_flight.md §3.2)
   reserved 20;                             // wow_debounce_s: replaced by the contact window (step 4f-0)
   reserved "wow_debounce_s";
@@ -133,6 +134,9 @@ message SafetyEnvelope {
   double wow_drop_speed_m_s = 25;          // with no contact: released when sinking faster than this
   double wow_window_s = 26;                // contact is counted over this long (at most 64 control ticks)...
   double wow_min_contact_fraction = 27;    // ...and thrust idles once this share of its ticks, this one included, had it
+  double thruster_fault_lag_tolerance = 28; // [0, 1): a healthy thruster's lag is within this share of its time constant
+  bool floor_barrier_single_fault_tolerant = 29;  // no fault yet: brake for the floor as if the worst flyable one were about to come
+  double fault_lift_rise_n_per_s = 30;     // the lift counted on after a fault, foreseen or real, rises no faster than this; it falls at once
 }
 
 // [abi] Vehicle properties the limiter needs to turn thrust into acceleration.
@@ -185,7 +189,8 @@ message FlightControlConfig {
   double attitude_inertia_triangle_tolerance = 16;  // each principal moment <= the sum of the others, within this
   double authority_regularization = 17; // epsilon_LP of the authority LPs, scaled, normalized objective
   double cone_reentry_margin_rad = 18;  // rule F1 keeps this much gimbal reach beyond the facets' gap
-  double telemetry_clamp_tolerance_n = 19;   // a measured thrust this far over T_max is clamped; further: a fault
+  reserved 19;                               // telemetry_clamp_tolerance_n: the lag band judges readings (step 5)
+  reserved "telemetry_clamp_tolerance_n";
   double unit_vector_tolerance = 20;         // a thruster axis this near unit length is renormalized
   double attitude_min_phase_margin_deg = 21; // the attitude loop's open-loop phase margin at arming, at least
   double attitude_min_damping_ratio = 22;    // attitude_damping_ratio at least this
@@ -220,6 +225,9 @@ message AllocationRequest {
   Vector3 up = 7;                     // e_up, world, unit
   double dt_s = 8;                    // the control tick
   uint64 mask = 9;                    // bit i: slot i masked (boot_l=0, boot_r=1, palm_l=2, palm_r=3)
+  bool lift_limited = 10;             // every stage keeps the lift (e_up . F) at or under lift_limit_n, or, where
+                                      // the thrusters cannot fall that far in one tick, under what they can reach
+  double lift_limit_n = 11;           // read only when lift_limited; finite either way
 }
 
 // In AllocationResult.flags_mask and AuthorityResult.flags_mask, flag F is bit (1 << F).
@@ -343,14 +351,16 @@ message SafetyStatus {
   Mode mode = 5;
   Barrier braking_toward = 6;    // the boundary the suit travels toward; UNSPECIFIED: no horizon
   double stopping_altitude_m = 7;  // where braking as hard as the limiter may, from now, ends: at rest
-                                   // below the ceiling, or down to touchdown speed at the floor
+                                   // below the ceiling, or down to touchdown speed at the floor (until a thruster
+                                   // fails, as if the hardest-working one failed now: envelope field 29)
   double braking_margin_m = 8;   // room from that point to the boundary; negative: the barrier must act now
   double clamped_thrust_delta_n = 9;  // |this tick's command - applied thrust|, N; 0 with no (finite) command
   ThrusterSetpoints applied = 10;     // the verified setpoints (masked slots: thrust 0); thrust_n is their B_F u
   Vector3 torque_nm = 11;             // realized torque about the CoM, world (0 in POINT_MASS)
   uint64 thruster_fault_mask = 12;    // bit i: slot i masked (boot_l=0, boot_r=1, palm_l=2, palm_r=3)
-  double vertical_authority_n = 13;   // the vertical authority the braking barrier planned with this tick
+  double vertical_authority_n = 13;   // the vertical authority this tick; the floor barrier plans with less until a thruster fails (envelope field 29)
   double authority_deadband_used_nm = 14;  // epsilon against the authority's certificate this tick (0: an exact solve)
+  double thruster_residual_n = 15;    // the most any unmasked thruster's reading was from a thrust it could be making, this tick
 }
 
 // Forces the model computed for the last step, for display and analysis.

@@ -47,9 +47,9 @@ constexpr std::uint64_t kShapingLimits = bit(EXOSUIT_LIMIT_MAX_THRUST) | bit(EXO
 // second.
 constexpr int kSpeedBisections = 32;
 
-// The low `ticks` bits (1..kContactWindowTicks): the contact window's.
+// The low `ticks` bits (1..kWindowTicks): the contact window's.
 constexpr std::uint64_t window_bits(std::uint64_t ticks) noexcept {
-    return std::numeric_limits<std::uint64_t>::max() >> (kContactWindowTicks - ticks);
+    return std::numeric_limits<std::uint64_t>::max() >> (kWindowTicks - ticks);
 }
 
 // The ramp phase, as acceleration toward the boundary a(tau) = a0 - jerk * tau.
@@ -224,6 +224,7 @@ SafetyLimiter::SafetyLimiter(Key /*key*/, const Arming &arming) noexcept
       armed_(arming.thrusters), control_dt_s_(arming.control_dt_s),
       wow_window_ticks_(whole_ticks(arming.envelope.wow_window_s / arming.control_dt_s)),
       wow_contacts_needed_(whole_ticks(arming.envelope.wow_min_contact_fraction * static_cast<double>(wow_window_ticks_))),
+      fault_window_ticks_(whole_ticks(arming.envelope.thruster_fault_window_s / arming.control_dt_s)),
       attitude_(attitude_settings(arming.flight_control)),
       verify_(verify_limits(arming.flight_control, arming.control_dt_s)),
       allocator_(arming.flight_control, arming.control_dt_s), geometry_(arming.geometry) {
@@ -255,8 +256,10 @@ exosuit_safety_status SafetyLimiter::evaluate(const exosuit_suit_state &state, c
     if (!holding_ && tick.dt_s > 0.0) {
         update_authority(state, tick);
         apply_reserve_rule(state);
+        track_fault_lift(state, tick);
     }
     const Vec3 wanted = target(state, now_ns, tick);
+    tick.lift_limited = state.on_ground && !asks_to_climb(dot(wanted, kUp));
     horizon(state, tick);  // from the output braking starts from, before this tick moves it
     const Vec3 force = limit_slew(fit_envelope(brake_vertical(wanted, state, tick), lift_floor_n(state), tick), tick);
     asked_ = force;
@@ -384,13 +387,18 @@ void SafetyLimiter::update_ground_idle(const exosuit_suit_state &state, double u
         return;
     }
     const bool settling = std::abs(dot(state.velocity_mps, kUp)) <= envelope_.wow_max_speed_m_s &&
-                          up_n < envelope_.wow_cutback_thrust_fraction * weight;
+                          !asks_to_climb(up_n);
     const std::uint64_t now = state.on_ground ? 1U : 0U;
     wow_contacts_ = settling ? ((wow_contacts_ << 1U) | now) & window_bits(wow_window_ticks_) : 0U;
     wow_engaged_ = state.on_ground && std::cmp_greater_equal(std::popcount(wow_contacts_), wow_contacts_needed_);
     if (wow_engaged_) {
         wow_contacts_ = 0;
     }
+}
+
+// Upward thrust at or over the cutback share of the weight: on the ground, neither idled nor limited in lift.
+bool SafetyLimiter::asks_to_climb(double up_n) const noexcept {
+    return up_n >= envelope_.wow_cutback_thrust_fraction * vehicle_.mass_kg * vehicle_.gravity_m_s2;
 }
 
 // Off the floor, not a hop: no contact, and above the gap or sinking past the drop speed (a hop's return at
@@ -568,7 +576,7 @@ double SafetyLimiter::floor_thrust(const exosuit_suit_state &state, double dt_s,
     const double to_hover_s = std::max(0.0, (m * g) - now) / slew_n_per_s();
     const double gained = std::max(accel_down, 0.0) * ((0.5 * to_hover_s) + thrust_lag_s());
     const double rate_cap = std::max(0.0, envelope_.max_descent_rate_m_s - gained);
-    const double stoppable = stoppable_speed(approach);
+    const double stoppable = safe_sink(state, approach, dt_s);
     rate_binds = rate_cap <= stoppable;
     return m * (g + ((sink - std::min(stoppable, rate_cap)) / dt_s));
 }
@@ -580,7 +588,8 @@ Approach SafetyLimiter::floor_approach(const exosuit_suit_state &state, double d
     const double m = vehicle_.mass_kg;
     const double g = vehicle_.gravity_m_s2;
     const double now = reachable_thrust(-1.0, dt_s);
-    const double most = std::min(envelope_.max_thrust_n, brake_authority_n());
+    const double counted = mask_ != 0U || landing_now_ ? std::min(brake_authority_n(), authority_.after_fault_n) : brake_authority_n();
+    const double most = std::min(envelope_.max_thrust_n, counted);
     const double decel = envelope_.brake_authority_fraction * ((most / m) - g);
     const double sink = -dot(state.velocity_mps, kUp);
     return {
@@ -592,6 +601,60 @@ Approach SafetyLimiter::floor_approach(const exosuit_suit_state &state, double d
         .end_speed = envelope_.max_touchdown_speed_m_s,
         .shed_jerk = slew_n_per_s() / m,
     };
+}
+
+// The most lift any one thruster is making: what the suit loses if that one dies.
+double SafetyLimiter::greatest_slot_lift_n() const noexcept {
+    double most = 0.0;
+    for (std::size_t i = 0; i < kThrusterSlots; ++i) {
+        const exosuit_thruster_setpoint &a = slot_setpoint(request_.actual, i);
+        most = std::max(most, a.thrust_n * dot(a.direction, kUp));
+    }
+    return most;
+}
+
+// How the suit would approach the floor if its hardest-working thruster died now (step 5 Q-2): without that one's lift until
+// the fault is noticed and the others' lag has passed, then slewing up to what the worst survivable fault leaves.
+Approach SafetyLimiter::after_fault_approach(const exosuit_suit_state &state, double dt_s) const noexcept {
+    const double m = vehicle_.mass_kg;
+    const double g = vehicle_.gravity_m_s2;
+    const double left = held_lift(dt_s) - greatest_slot_lift_n();
+    const double most = std::min(envelope_.max_thrust_n, authority_.after_fault_n);
+    Approach a = floor_approach(state, dt_s);
+    a.decel = envelope_.brake_authority_fraction * ((most / m) - g);
+    a.hold_s += envelope_.thruster_fault_window_s;
+    a.reaction_s = std::max(0.0, (m * (g + a.decel)) - left) / slew_n_per_s();
+    a.accel_now = g - (left / m);
+    return a;
+}
+
+// Infinite while floor_barrier_single_fault_tolerant is off, before the first solve, or when no single fault is survivable.
+bool SafetyLimiter::looks_one_fault_ahead() const noexcept {
+    return mask_ == 0U && !landing_now_ && std::isfinite(authority_.after_fault_n);
+}
+
+// The room left before the floor barrier acts: negative exactly when the sink is over safe_sink().
+double SafetyLimiter::floor_margin(const exosuit_suit_state &state, const Approach &approach, double dt_s) const noexcept {
+    const double sink = -dot(state.velocity_mps, kUp);
+    const double healthy = approach.distance - reach(approach, sink);
+    if (sink <= envelope_.max_touchdown_speed_m_s || !looks_one_fault_ahead()) {
+        return healthy;
+    }
+    const Approach after = after_fault_approach(state, dt_s);
+    return std::min(healthy, after.distance - reach(after, sink));
+}
+
+// The fastest the suit may sink here. Until a thruster fails, also slow enough to land as well after losing any one
+// (step 5 Q-2); touchdown speed is always allowed, or a suit with no lift to spare would never come down. After a fault,
+// the lift floor_approach() counts on at the full brake_authority_fraction: never both. The ceiling needs none of this: gravity
+// stops a climb.
+double SafetyLimiter::safe_sink(const exosuit_suit_state &state, const Approach &approach, double dt_s) const noexcept {
+    const double healthy = stoppable_speed(approach);
+    if (!looks_one_fault_ahead()) {
+        return healthy;
+    }
+    const double after = stoppable_speed(after_fault_approach(state, dt_s));
+    return std::min(healthy, std::max(after, envelope_.max_touchdown_speed_m_s));
 }
 
 // The braking horizon toward the boundary the suit travels to, from the same
@@ -615,8 +678,7 @@ void SafetyLimiter::horizon(const exosuit_suit_state &state, Tick &tick) const n
         tick.toward = EXOSUIT_BARRIER_CEILING;
         return;
     }
-    const Approach approach = floor_approach(state, tick.dt_s);
-    tick.margin_m = approach.distance - reach(approach, -climb);
+    tick.margin_m = floor_margin(state, floor_approach(state, tick.dt_s), tick.dt_s);
     tick.stopping_altitude_m = envelope_.min_altitude_m + tick.margin_m;
     tick.toward = EXOSUIT_BARRIER_FLOOR;
 }
@@ -696,7 +758,8 @@ exosuit_safety_status SafetyLimiter::finish(const Tick &tick) const noexcept {
             .stopping_altitude_m = tick.stopping_altitude_m, .braking_margin_m = tick.margin_m,
             .clamped_thrust_delta_n = tick.asked ? stable_norm(tick.asked_n - output_) : 0.0,
             .applied = applied_, .torque_nm = realized_torque(), .thruster_fault_mask = mask_,
-            .vertical_authority_n = brake_authority_n(), .authority_deadband_used_nm = authority_.deadband_used_nm,};
+            .vertical_authority_n = brake_authority_n(), .authority_deadband_used_nm = authority_.deadband_used_nm,
+            .thruster_residual_n = tick.residual_n,};
 }
 
 // The net slew the barrier plans with and the output follows: the envelope's, or the healthy thrusters' sum
@@ -739,10 +802,13 @@ bool SafetyLimiter::reset_estop(const exosuit_suit_state &state) noexcept {
     mode_ = EXOSUIT_MODE_NOMINAL;
     latched_limits_ = 0;
     have_command_ = false;  // follow the brain again only after it speaks
-    mask_ = 0;              // the thrusters all report healthy again
+    mask_ = 0;              // the thrusters all report healthy again; one that lies is caught again
+    off_band_ticks_ = {};
     holding_ = false;
     hold_k_ = 1.0;
     landing_now_ = false;
+    authority_.after_fault_n = std::numeric_limits<double>::infinity();  // taken afresh, not risen from before the stop
+    bands_known_ = false;   // the thrusters were not followed while stopped: start again from their readings
     clear_ground_idle();
     return true;
 }

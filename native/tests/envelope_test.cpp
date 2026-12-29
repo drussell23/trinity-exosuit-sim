@@ -45,13 +45,17 @@ constexpr auto kFields = std::to_array<FieldCase>({
     {.member = &E::min_moment_reserve_nm, .field = EXOSUIT_SAFETY_ENVELOPE_MIN_MOMENT_RESERVE_NM_FIELD},
     {.member = &E::wow_window_s, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_WINDOW_S_FIELD},
     {.member = &E::wow_min_contact_fraction, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_MIN_CONTACT_FRACTION_FIELD},
+    {.member = &E::thruster_fault_residual_n, .field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_RESIDUAL_N_FIELD},
+    {.member = &E::thruster_fault_window_s, .field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD},
+    {.member = &E::thruster_fault_lag_tolerance, .field = EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_LAG_TOLERANCE_FIELD},
     {.member = &E::wow_max_speed_m_s, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_MAX_SPEED_M_S_FIELD},
     {.member = &E::wow_cutback_thrust_fraction, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_CUTBACK_THRUST_FRACTION_FIELD},
     {.member = &E::wow_takeoff_thrust_fraction, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_TAKEOFF_THRUST_FRACTION_FIELD},
     {.member = &E::wow_contact_gap_m, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_CONTACT_GAP_M_FIELD},
     {.member = &E::wow_drop_speed_m_s, .field = EXOSUIT_SAFETY_ENVELOPE_WOW_DROP_SPEED_M_S_FIELD},
+    {.member = &E::fault_lift_rise_n_per_s, .field = EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD},
 });
-static_assert(kFields.size() == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT));
+static_assert(kFields.size() + 1 == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT));
 
 void expect_fault(const E &e, const exosuit_vehicle_params &v, std::int32_t message, std::int32_t field,
                   std::string_view what) {
@@ -123,6 +127,39 @@ void ground_idle_relations() {
     expect_fault(e, vehicle(), EXOSUIT_FAULT_ENVELOPE, EXOSUIT_SAFETY_ENVELOPE_WOW_CONTACT_GAP_M_FIELD, "zero gap");
 }
 
+// Step 5: a residual limit of zero would trust no sensor, and a lag tolerance of one allows no lag at all.
+void thruster_fault_ranges() {
+    E e = envelope();
+    e.thruster_fault_residual_n = 0.0;
+    expect_fault(e, vehicle(), EXOSUIT_FAULT_ENVELOPE, EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_RESIDUAL_N_FIELD, "no residual");
+    for (const double bad : {-300.0, 0.0}) {
+        e = envelope();
+        e.fault_lift_rise_n_per_s = bad;
+        expect_fault(e, vehicle(), EXOSUIT_FAULT_ENVELOPE, EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD, "a rise not over 0");
+    }
+    for (const double bad : {-0.1, 1.0}) {
+        e = envelope();
+        e.thruster_fault_lag_tolerance = bad;
+        expect_fault(e, vehicle(), EXOSUIT_FAULT_ENVELOPE, EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_LAG_TOLERANCE_FIELD,
+                     "lag tolerance outside [0, 1)");
+    }
+}
+
+// Lock 2: the fault window is whole ticks, at least one however short, and no longer than any window may be.
+void the_fault_window_is_whole_ticks() {
+    constexpr double dt = exosuit::test::kControlDt;
+    check(exosuit::whole_ticks(0.03 / dt) == 3U && exosuit::whole_ticks(0.0301 / dt) == 4U && exosuit::whole_ticks(1e-4 / dt) == 1U,
+          "rounded up past double rounding, at least one");
+    exosuit::SafetyLimiter::Arming a = exosuit::test::arming();
+    const auto fault = [&a](double window_s) {
+        a.envelope.thruster_fault_window_s = window_s;
+        return exosuit::check_arming(a.envelope, a.vehicle, a.flight_control, a.thrusters, a.control_dt_s, a.geometry);
+    };
+    check(fault(1e-4).message == EXOSUIT_FAULT_NONE && fault(0.64).message == EXOSUIT_FAULT_NONE, "1 and 64 ticks arm");
+    check(fault(0.65).field == EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD &&
+          fault(1e300).field == EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD, "more is refused, however much");
+}
+
 void vehicle_is_checked() {
     exosuit_vehicle_params v = vehicle();
     v.mass_kg = 0.0;
@@ -139,6 +176,8 @@ int main() {
     every_field_rejects_nan_and_infinity();
     ranges_and_relations();
     ground_idle_relations();
+    thruster_fault_ranges();
+    the_fault_window_is_whole_ticks();
     vehicle_is_checked();
     return exosuit::test::finish("envelope_test");
 }

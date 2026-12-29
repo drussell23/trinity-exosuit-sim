@@ -72,7 +72,8 @@ pin rows of stages 2 and 3, and the authority LPs' equalities. The counts per so
 | Slew: axial 2 + lateral 4, per thruster | 24 | 24 |
 | Stage-2/3 torque pin, ‖·‖∞ | 6 | 6 |
 | Stage-3 vertical pin | 2 | 2 |
-| **Inequalities** | 8N + 36 | **164** |
+| Lift limit on the floor (step 5 §11.1) | 1 | 1 |
+| **Inequalities** | 8N + 37 | **165** |
 | Authority LP equalities: P_h B_F u = 0 (2), B_τ u = r s (3) | 5 | **5** |
 
 - **Masked thrusters are removed, not pinned.** A masked thruster's three variables leave the problem, so
@@ -268,7 +269,7 @@ inline constexpr std::size_t kThrusterSlots = 4;
 inline constexpr std::size_t kMaxConeFacets = 16;
 inline constexpr std::size_t kMaxIterations = 256;
 inline constexpr std::size_t kMaxVars = 3 * kThrusterSlots;                   // 12
-inline constexpr std::size_t kMaxInequalities = 8 * kMaxConeFacets + 36;      // 164 (C4, with the cap)
+inline constexpr std::size_t kMaxInequalities = 8 * kMaxConeFacets + 37;      // 165 (C4, with the cap; step 5's lift limit)
 inline constexpr std::size_t kMaxEqualities = 5;
 
 class QpSolver {        // min 1/2 x'Hx + g'x  s.t.  A_eq x = b_eq,  A_in x <= b_in; fixed arrays, no heap
@@ -377,7 +378,7 @@ the sphere at T_max and θ/2, at 24 azimuths, and gets a solvable tick back unde
   loss is 0.86 % (boot) and 2.37 % (palm). It replaces the axial bound aᵢᵀ fᵢ ≤ T_max,i, which let a thruster
   give T_max / cos θ at the cone's edge (3.5 % over on a boot, 10.4 % on a palm): step 7's exact
   ‖fᵢ‖ ≤ T_max check would have latched on it, and step 4's `ctrlrange` would have clipped it. Rows per
-  thruster: N facets, N caps, T_min; `kMaxInequalities` = 8N + 36 (164 at the capacity N = 16).
+  thruster: N facets, N caps, T_min; `kMaxInequalities` = 8N + 37 (165 at the capacity N = 16).
 - **Slew.** As lock 1: axial about d_i^a, and lateral about the tangent basis of d_i^a, with L_i from the
   lagged thrust and the floor.
   - Below `direction_epsilon_n`, d_i^a is the held direction (§4).

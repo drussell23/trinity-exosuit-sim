@@ -586,9 +586,15 @@ attitude:
 | 3 | limiter pipeline (attitude, allocation, $A_v$, verification); point-mass zero-lever path | native closed-loop tests; the 2D suite unchanged |
 | 4 | MuJoCo actuators (lag, gimbals), world adapter, nominal/articulation/attitude/gust tests | §7 matrix rows 1-4 |
 | 5 | fault detection, reconfiguration, land-now rule, Monte Carlo | §7 matrix rows 5-9 |
+| 5H | hazard analysis, begun beside step 5: each hazard to the pilot, what guards against it, the test that proves it (queued 2026-12-26; notes below) | every hazard has a guard and a test, or is listed as open |
 | 5S | flight computer: a native control loop, its own process and watchdog, a flight recorder (queued 2026-12-25; notes below) | its own spec approved first; gates set there |
+| 5P | pilot movement: a person inside who moves, flinches, panics or passes out (queued 2026-12-26; notes below) | its own spec approved first; gates set there |
+| 5N | navigation: position, speed and tilt estimated from simulated sensors (queued 2026-12-26; notes below) | its own spec approved first; gates set there |
 | 5E | N-120 electrical model in the flight simulation (queued 2026-12-25; notes below) | its own spec approved first; gates set there |
 | 5F | fuel, flight time and pilot G-limits (queued 2026-12-25; notes below) | its own spec approved first; gates set there |
+| 5T | engine behaviour, alongside 5F: start, stop and relight, shared failures, hot gas near the ground, weather, spinning-rotor effects (queued 2026-12-26; notes below) | its own spec approved first; gates set there |
+| 5R | last-resort recovery, such as a ballistic parachute (queued 2026-12-26; notes below) | its own spec approved first; gates set there |
+| 5L | structural loads on joints and frame (queued 2026-12-26; notes below) | its own spec approved first; gates set there |
 | 5G | power core: the suit's simulated "reactor" (queued 2026-12-25; notes below) | its own spec approved first; gates set there |
 | 6 | stream and HUD fields; build emits thruster nodes and keep-out volumes | stream suite, HUD tests, build tests |
 | 6T | transforming panels, visual only, one forearm panel first (queued 2026-12-25; notes below) | its own spec approved first; gates set there |
@@ -627,7 +633,8 @@ with it. In scope:
 - **A native control loop.** C++ keeps the tick on time; lateness is measured, not assumed.
 - **A separate safety process.** If the AI brain or Python crashes or hangs, the limiter keeps running and lands the suit.
 - **An independent watchdog.** The limiter's own dead-man timer catches stale commands; this one catches a stopped loop.
-- **A flight recorder.** Every tick saved without blocking the loop. The PRD's D requirements say what the records serve.
+- **A flight recorder.** Every tick saved without blocking the loop, in a ring buffer that survives a sudden loss of power with at most
+  the last few ticks missing, so a crash can be replayed (added 2026-12-26). Surviving fire and impact is a hardware matter, for later.
 
 Decided in its spec: how MuJoCo keeps step with the loop, how the processes talk, and what macOS can promise about
 timing (it is not a real-time system). Simulated sensor and motor links (delay, noise, lost messages) belong with 5E;
@@ -647,17 +654,75 @@ fault. Today the flight never reads `config/suit_electrical.yaml`, and `loop.py`
 - **Operator decision: the E-stop in the air.** By design, a press or one broken wire closes every fuel valve, so
   in flight the suit falls. The spec brings options for flight; the ground behaviour stays.
 
+- **Interference and static (added 2026-12-26).** Shielding and routing rules for the igniters and pumps, strong outside radio fields, and
+  static built up in dry air. Checked as rules on the layout; a simulation cannot measure them.
+
 Changes to protected files (envelope, suit spec, native) come back with their diffs. Out of scope: circuit boards,
-connector and part selection, heat, electrical noise, and fit inside the armour plates.
+connector and part selection, heat, measured electrical noise, and fit inside the armour plates.
+
+**Notes for steps 5H, 5N, 5R and 5L (queued 2026-12-26 by the operator; no code until each has its own approved spec).**
+- **5H, hazard analysis.** One table across all the specs. It starts now and grows with every step after it. Beside it, two
+  chores: merge step 4 to `main`, and run the test suites on GitHub (`.github/workflows/checks.yml`). The hazards of the person inside belong in it too: CO₂ and carbon
+  monoxide, heat, smoke or water, passing out, and being trapped.
+  Added 2026-12-26: fire and burns, from jets beside the hands and legs with fuel close by; people nearby; and three checks named after the
+  aircraft standard ARP4761A:
+  - *Zonal check, automated in 3D.* Fuel cut-off valves, both safety-rail runs and the flight controls stay out of the ±15° fragment zone of
+    every rotor stage, or are shielded; it runs with the test suites. The angle is FAA AC 20-128A's for small fragments (±3° for a third
+    of a disc, ±5° for intermediate pieces). **Distance cannot protect the pilot:** the turbines are worn on the shins and forearms, so
+    a limb is always in the zone. Each rotor needs a containment ring, its mass in the budget, or that limb is an open hazard.
+  - *Common-mode check.* No single electrical, calibration or software fault takes out both of a redundant pair. Two copies of the same
+    code are one failure.
+  - *Outside risks:* fire, leaking fluid, birds, lightning and strong radio fields.
+- **5N, navigation.** The limiter is handed the simulation's exact state. A real suit estimates it from motion sensors, satellite
+  positioning and a height sensor that drift, lag and fail. In scope: simulated sensors, a deterministic estimator, sensor faults,
+  and every flight gate flown again on the estimate. The two IMUs of `n120_electrical.md` are the starting point.
+- **5R, recovery.** What is left when two thrusters or all the fuel are lost, and the heights where a parachute cannot open in time.
+  After 5F, which gives the true weight.
+- **5L, structural loads.** Peak force and bending moment at each joint and segment, from the thrust and landings already flown,
+  against stated strengths. After 5F for the same reason. Added 2026-12-26: the load passed to the wearer's joints, against 5P's limits,
+  and the brackets that hold a containment ring through a rotor burst.
 
 **Notes for steps 5F and 6T (queued 2026-12-25 by the operator; no code until each has its own approved spec).**
 - **5F, fuel, flight time and pilot G-limits.** Nothing models fuel today. In scope: fuel burned from the thrust
   actually applied, the mass and centre of mass changing as it burns, flight time left, a fuel reserve that covers
-  the failsafe descent, and a limit on the acceleration the pilot feels. It follows 5E, whose pump loads it shares.
+  the failsafe descent, and a limit on the acceleration the pilot feels. Added 2026-12-26: the live mass and centre of mass feed the authority and
+  braking calculations, and fuel slosh disturbs the attitude. An estimate that is missing, or outside what the tanks allow, is replaced by the
+  worst case, never trusted. A centre of mass that moves every tick must still meet the 300 µs budget. It follows 5E, whose pump loads it shares.
   New limits belong in the protected envelope and come back with their diffs.
 - **6T, transforming panels (visual only).** Starts with one forearm panel that slides or hinges open and closes, in
   the look's generator. Like the rest of the drawn suit, it adds no mass, collision or thrust. It must not cut
   through another plate or the body. Anything shown as a weapon is fictional animation and effects only.
+
+**Notes for steps 5P and 5T (queued 2026-12-26 by the operator; no code until each has its own approved spec).**
+- **5P, pilot movement.** Palm thrusters point where the forearms point, and every arm movement flown so far was scripted. In scope:
+  - *A moving person:* seeded flinches, sneezes, reaching, panic and limp limbs, flown through the §7 gates.
+  - *Flinch rejection.* Joints that stiffen against sudden movement, and a gentle push-back near the edge of what the suit can hold. The first
+    cutoff is 3 Hz, in YAML, and is **to be measured, not trusted**: people move on purpose mostly below 2 Hz, but can swing an elbow at
+    4-6 Hz, so any cutoff loses some intended movement and adds delay. The filter shapes what the joints do. It never touches what
+    the limiter reads: the limiter always gets the thrusters' true directions.
+  - *Joints that cannot injure.* Torque limits, mechanical stops at a person's safe range, and a release that needs no power. The limits are
+    sourced, protected, and rank above every other wish, push-back included. N-120 has no limb motors in its spec yet, so 5P proposes them.
+  - *Passing out.* Signs from movement, G-load (5F) and gas readings (M4L) must agree or last before the suit acts, and the pilot can cancel by
+    responding. Then the limbs are eased into the hover posture and held there **within the injury limits**, not locked; the suit lands, and the limbs are released on the ground.
+- **5T, engine behaviour.** Today a thruster is a lag, a limit and a fault. In scope:
+  - *Start, stop and relight:* failed and slow starts, warm-up, shutdown heat, and the heights where a relight is too late.
+  - *Shared failures:* bad fuel, a leak, or one fault that stops several engines at once. 5R takes over where these cannot be flown.
+  - *Near the ground:* jets meeting under the suit make a hot fountain, some lift from it, and suction that pulls the suit down. Hot air
+    in an intake cuts thrust and can stall the engine, all of them together. NASA measured a compressor-face rise of 145 °R (about 80 °C) on
+    one aircraft model and 29 °R (16 °C) with deflectors. None of that carries over to a suit, so the size is a swept assumption until something
+    better exists. M2G adds real terrain.
+  - *Weather and thin air:* less thrust on hot days and high ground, rain and ice; dust, birds and loose clothing drawn in.
+  - *Spinning rotors:* the turning torque ω × h when the suit flips or an arm swings, and the pitching moment from taking in air at speed. If the
+    torque matters, pairs that spin opposite ways are the first fix.
+  - *Wear:* start and stop cycles and exhaust temperature counted per engine, for M2C.
+- **For scale:** a comparable engine on sale makes 550 N at 83,000 rpm, with 480-750 °C exhaust, and burns 0.144 kg per newton-hour. At that rate
+  a 981 N hover burns about 2.4 kg a minute, so 10 to 15 kg of fuel is **roughly 4 to 6 minutes**, before any reserve.
+- **Sources:** [AC 20-128A](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_20-128A.pdf);
+  hot gas: [NASA 1990](https://ntrs.nasa.gov/api/citations/19900016693/downloads/19900016693.pdf),
+  [NASA 1987](https://ntrs.nasa.gov/api/citations/19870014978/downloads/19870014978.pdf);
+  engine: [JetCat P550](https://www.jetcat.de/jetcat/anleitungen/P550-PRO-Datasheet.pdf); movement, from search summaries only:
+  [below 2 Hz](https://www.frontiersin.org/articles/10.3389/fbioe.2016.00029/full), [4-6 Hz](https://link.springer.com/article/10.1007/BF02474193).
+  ARP4761A was not read; its terms come from secondary sources.
 
 **Notes for step 5G, the power core (queued 2026-12-25 by the operator; no code until its own spec is approved).**
 The suit's "reactor", in simulation only. It follows 5E (electrical

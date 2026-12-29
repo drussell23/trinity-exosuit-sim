@@ -46,6 +46,8 @@ void allocator_burst() {
     const std::size_t before = g_allocations.load();
     for (std::uint64_t i = 0; i < 2'000; ++i) {
         req.mask = (i / 50) % 16;
+        req.lift_limited = i % 3 == 0;
+        req.lift_limit_n = t::kWeightN * static_cast<double>(i % 2);
         req.torque_nm = exosuit::Vec3{.x = 20.0 * std::sin(static_cast<double>(i) * 0.1), .y = 0.0, .z = 0.0};
         const exosuit_allocation_result r = allocator->allocate(req);
         req.actual = r.setpoints;
@@ -79,9 +81,22 @@ void pipeline_burst(exosuit_thruster_geometry geometry) {
     t::check(suit.mode() == EXOSUIT_MODE_STOPPED, "a non-finite heading stopped the suit");
 }
 
+// Touching down: every solve carries the lift limit (step 5).
+void landing_burst() {
+    namespace t = exosuit::test;
+    t::Suit suit(t::arming(EXOSUIT_THRUSTER_GEOMETRY_LIVE));
+    const std::size_t before = g_allocations.load();
+    for (std::size_t i = 0; i < 2'000; ++i) {
+        const exosuit_thrust_command c = t::landing_command(i);
+        (void)suit.evaluate(t::landing_state(i), &c, (i + 1) * t::kTickNs);
+    }
+    t::check(g_allocations.load() == before, "evaluate() allocated on the heap touching down");
+}
+
 }  // namespace
 
 int main() {
+    landing_burst();
     allocator_burst();
     pipeline_burst(EXOSUIT_THRUSTER_GEOMETRY_LIVE);
     pipeline_burst(EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS);

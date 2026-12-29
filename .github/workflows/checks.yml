@@ -1,0 +1,162 @@
+# Every suite on Linux, and the release build on macOS. Not here: timing_test's 300 us budget. A shared virtual machine cannot
+# judge it, so it is run alone on a quiet Mac before each change (native/README.md).
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      sweeps:
+        description: Also fly the two 432-landing sweeps
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LLVM_MAJOR: "23"   # clang-tidy's checks change between majors: the same one as on the development Mac
+
+jobs:
+  native-linux:
+    name: native ${{ matrix.preset }} (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [release, dev, asan-ubsan, tsan, fuzz]
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - &llvm
+        name: Install LLVM and Ninja
+        run: |
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/keyrings/llvm.asc > /dev/null
+          echo "deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-${LLVM_MAJOR} main" \
+            | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y ninja-build "clang-${LLVM_MAJOR}" "clang-tidy-${LLVM_MAJOR}" "libclang-rt-${LLVM_MAJOR}-dev"
+          echo "/usr/lib/llvm-${LLVM_MAJOR}/bin" >> "$GITHUB_PATH"
+      - run: python -m pip install PyYAML==6.0.4
+      - name: Build and test
+        if: matrix.preset != 'release'
+        run: python scripts/native_check.py ${{ matrix.preset }}
+      - name: Build and test (all but the timing budget)
+        if: matrix.preset == 'release'
+        working-directory: native
+        run: |
+          cmake --preset release
+          cmake --build --preset release
+          ctest --preset release -j "$(nproc)" -LE timing
+
+  native-macos:
+    name: native release (macOS)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: command -v ninja || brew install ninja
+      - working-directory: native
+        run: |
+          cmake --preset release
+          cmake --build --preset release
+          ctest --preset release -j "$(sysctl -n hw.logicalcpu)" -LE timing
+
+  python:
+    name: python ${{ matrix.suite.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - {name: safety, dir: backend/safety}
+          - {name: aerodynamics, dir: backend/aerodynamics}
+          - {name: stream, dir: backend/stream}
+          - {name: electrical, dir: backend/electrical}
+          - {name: assets, dir: assets/exosuit}
+          - {name: scripts, dir: scripts}
+          - {name: flights, dir: backend/sim3d, args: tests/test_nominal_flight.py tests/test_sensor_noise.py tests/test_thruster_faults.py tests/test_articulation.py tests/test_landing_3d.py}
+          - {name: touchdowns, dir: backend/sim3d, args: tests/test_touchdowns.py tests/test_fault_landings.py}
+          - {name: gusts and recovery, dir: backend/sim3d, args: tests/test_gusts.py tests/test_recovery.py}
+          # The rest by exclusion, so a new test file is never left out.
+          - {name: simulation, dir: backend/sim3d, args: --ignore=tests/test_nominal_flight.py --ignore=tests/test_sensor_noise.py --ignore=tests/test_thruster_faults.py --ignore=tests/test_articulation.py --ignore=tests/test_landing_3d.py --ignore=tests/test_touchdowns.py --ignore=tests/test_fault_landings.py --ignore=tests/test_gusts.py --ignore=tests/test_recovery.py}
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - *llvm
+      - run: python -m pip install -r requirements.txt
+      - name: Build the native library
+        working-directory: native
+        run: cmake --preset release && cmake --build --preset release
+      - working-directory: ${{ matrix.suite.dir }}
+        run: python -m pytest -q -rs ${{ matrix.suite.args }}
+
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - run: node --test frontend/web/tests/*.test.js
+
+  sweeps:
+    name: landing sweeps
+    if: github.event_name == 'workflow_dispatch' && inputs.sweeps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - *llvm
+      - run: python -m pip install -r requirements.txt
+      - working-directory: native
+        run: cmake --preset release && cmake --build --preset release
+      - run: python scripts/landing_sweep_3d.py --workers "$(nproc)" --json point_mass.json
+      - run: python scripts/landing_sweep_3d.py --live --against point_mass.json --workers "$(nproc)" --json live.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: landing-sweeps
+          path: "*.json"

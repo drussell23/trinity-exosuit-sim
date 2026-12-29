@@ -33,12 +33,12 @@ namespace exosuit {
                                                   const exosuit_thrusters &thrusters, double control_dt_s,
                                                   exosuit_thruster_geometry geometry) noexcept;
 
-// The most control ticks the ground-idle contact window may span: one bit each.
-inline constexpr std::uint64_t kContactWindowTicks = 64;
+// The most control ticks a window may span: the ground-idle one keeps one bit each.
+inline constexpr std::uint64_t kWindowTicks = 64;
 // A tick quotient as whole ticks, rounded up past double rounding, at least one.
 [[nodiscard]] std::uint64_t whole_ticks(double ticks) noexcept;
-// Whether wow_window_s spans 1 to kContactWindowTicks control ticks.
-[[nodiscard]] bool contact_window_fits(double window_s, double control_dt_s) noexcept;
+// Whether a window spans at most kWindowTicks control ticks.
+[[nodiscard]] bool window_fits(double window_s, double control_dt_s) noexcept;
 
 // Rule F1's two angles, for the tests: the facets' largest gap below the true cone, and one
 // tick's lateral reach under lock 1's square bound.

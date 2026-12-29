@@ -18,7 +18,6 @@ allocation:
   slew_thrust_floor_n: 10.0          # lock 1: the lateral slew cone's apex, this far behind zero thrust: an idle nozzle can start turning
   direction_epsilon_n: 0.5           # a force under this is zero thrust with the held direction
   cone_reentry_margin_rad: 0.01      # lock 1 / F1: gap + margin < one tick's lateral reach, for every thruster
-  telemetry_clamp_tolerance_n: 2.0   # step 3 lock 3: a reading this far over T_max is clamped; further, a fault
   unit_vector_tolerance: 1.0e-6      # step 3 lock 3: an axis this near unit length is renormalized; further, invalid
   verification_tolerance: 1.0e-7     # step 3 §6: the exact check's rounding allowance, relative to T_max
   relative_torque_tolerance: 0.1     # step 3 §12 decision 1: stages 2-3 keep >= 90 % of stage 1's torque progress

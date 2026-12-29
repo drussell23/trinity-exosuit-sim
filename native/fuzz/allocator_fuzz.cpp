@@ -6,6 +6,8 @@
 //   - INVALID_INPUT: each slot is its previous setpoint exactly, or zero thrust (§6);
 //   - once a stage completed, every healthy setpoint -- zero thrust included -- passes the limiter's own exact
 //     verification (verification.hpp: true cone, T_min, T_max, lock 1's slew box about the actual thrust);
+//   - the lift limit (step5 §11): where the rows without it have a point and every nozzle starts inside its true cone,
+//     the rows with it do too, and the lift is at or under what reachable_lift_limit_n allows;
 //   - authority: finite, never below zero by more than C5's error bound, zero unless every target
 //     is feasible;
 //   - the certified deadband (step4 §4): through drift steps (levers and axes moved a little, served, refreshed or
@@ -122,6 +124,9 @@ exosuit_allocation_request request(ByteReader &in) {
     r.attitude = {.w = 1.0, .x = 0.0, .y = 0.0, .z = 0.0};
     r.dt_s = (in.take<std::uint8_t>() & 63U) == 0U ? in.take<double>() : kDt;
     r.mask = in.take<std::uint8_t>() & 0x1FU;
+    const auto limit = in.take<std::uint8_t>();
+    r.lift_limited = (limit & 1U) != 0U;
+    r.lift_limit_n = limit == 0xFEU ? in.take<double>() : 1000.0 * fraction(in);
     return r;
 }
 
@@ -144,6 +149,42 @@ void check_setpoints(const exosuit_allocation_request &r, const exosuit_allocati
                                                     s, exosuit::verify_limits(config(), kDt)));
         }
     }
+}
+
+// Every healthy nozzle inside its true cone, a real thruster's size, and able to be told its T_min this tick.
+bool plausible(const exosuit_allocation_request &r) {
+    constexpr double kLargestN = 1e4;
+    const std::uint64_t mask = exosuit::effective_mask(r.thrusters, r.mask);
+    for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
+        const exosuit_thruster_state &t = exosuit::slot_state(r.thrusters, i);
+        const exosuit_thruster_setpoint &a = exosuit::slot_setpoint(r.actual, i);
+        const bool inside = exosuit::dot(t.neutral_axis, a.direction) >= std::cos(t.cone_half_angle_rad);
+        const bool real = inside && t.max_thrust_n <= kLargestN && t.min_thrust_n <= a.thrust_n;
+        if ((mask & (std::uint64_t{1} << i)) == 0U && !real) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void check_lift_limit(exosuit_allocation_request r) {
+    constexpr std::uint64_t kNothing = (std::uint64_t{1} << EXOSUIT_ALLOCATION_FLAG_CAPPED) |
+                                       (std::uint64_t{1} << EXOSUIT_ALLOCATION_FLAG_INFEASIBLE) |
+                                       (std::uint64_t{1} << EXOSUIT_ALLOCATION_FLAG_INVALID_INPUT);
+    auto fresh = std::make_unique<exosuit::Allocator>(config(), kDt);
+    r.lift_limited = false;
+    if (!plausible(r) || (fresh->allocate(r).flags_mask & kNothing) != 0U) {
+        return;
+    }
+    r.lift_limited = true;
+    const exosuit_allocation_result out = fresh->allocate(r);
+    require((out.flags_mask & kNothing) == 0U);
+    const exosuit::AllocationSettings s = exosuit::settings_from(config(), kDt);
+    exosuit::Plant plant{};
+    exosuit::build_plant(r, s, plant);
+    // A force written as zero thrust (direction_epsilon_n) may have been pushing down.
+    const double room = (static_cast<double>(plant.count) * s.direction_epsilon_n) + (kPathTolerance * plant.force_scale);
+    require(exosuit::dot(plant.up, out.force_n) <= exosuit::reachable_lift_limit_n(plant, s, r.lift_limit_n) + room);
 }
 
 // The stage 1 anchor (step4_palm_push.md §2): whatever the levers and the mask, the same wrench as the last setpoints
@@ -281,6 +322,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
         check_setpoints(r, ra);
         check_anchor(r, ra);
         check_warm_matches_cold(r, ra);
+        check_lift_limit(r);
         // The authority is solved upright (the limiter's authority request): an inverted allocation's up is turned back.
         const exosuit::Vec3 upright = exosuit::dot(r.up, exosuit::kUp) < 0.0 ? r.up * -1.0 : r.up;
         exosuit_authority_request q{.thrusters = r.thrusters, .attitude = r.attitude, .up = upright,

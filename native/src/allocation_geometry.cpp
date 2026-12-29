@@ -394,6 +394,28 @@ void add_thruster_rows(QpProblem &p, const Plant &plant, const AllocationSetting
     }
 }
 
+Vec3 least_force(const Slot &slot, const AllocationSettings &s) noexcept {
+    const double axial = dot(slot.axis, slot.held);
+    const Vec3 side = slot.held - (slot.axis * axial);
+    const double lean = norm(side);
+    const double reach = inscribed_tan(slot.tan_cone, s.inscribe);
+    const bool inside = axial > 0.0 && lean <= reach * axial;
+    const Vec3 nearest = lean > 0.0 ? normalized(slot.axis + (side * (reach / lean))) : slot.axis;
+    const Vec3 direction = inside ? slot.held : nearest;
+    const double along = dot(slot.held, direction);
+    const double fallen = std::max(slot.actual_thrust_n - slot.window_n, 0.0);
+    const double by_window = along > 0.0 ? fallen / along : 0.0;  // turned over: no force meets the rows anyway
+    return direction * std::max(by_window, slot.min_thrust_n / dot(slot.axis, direction));
+}
+
+double reachable_lift_limit_n(const Plant &plant, const AllocationSettings &s, double limit_n) noexcept {
+    double least = 0.0;
+    for (std::size_t k = 0; k < plant.count; ++k) {
+        least += dot(plant.up, least_force(plant.slots[k], s));
+    }
+    return std::max(limit_n, least + s.vertical_tolerance_n);
+}
+
 QpVector previous_vars(const Plant &plant) noexcept {
     QpVector x{};
     for (std::size_t k = 0; k < plant.count; ++k) {

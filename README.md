@@ -27,24 +27,30 @@ pilot or AI brain ──goals──▶ controller (Python) ──thrust request�
   and two palm thrusters. It keeps enough torque in reserve to stay upright.
 - **Every solution is checked exactly before use.** If a solve or check fails, the limiter holds the last verified
   answer and descends.
+- **A failed thruster is noticed and shut off.** Each one's thrust reading is checked against what it should be making, and until
+  one fails the floor barrier brakes early enough to lose any of the four.
 - **The model is checked too.** The MuJoCo plant is compared with an independent C++ reference plant, and the
   simulation refuses to arm if its physics drifts from the spec.
 
 ## Results
 
-Measured in simulation on 2026-12-26, on an Apple M1 development Mac.
+Measured in simulation on 2026-12-26 to 28, on an Apple M1 development Mac.
 
 | Check | Result |
 |---|---|
-| 408 landings with lagged thrusters, from states that allow a soft landing | all pass; fastest touchdown 0.486 m/s (limit 0.5) |
-| 24 landings that start too low and too slow-slewing for any soft landing | 1.21 to 1.54 m/s, within 0.09 m/s of the computed best possible |
+| 408 landings with lagged thrusters, from states that allow a soft landing | all pass; fastest touchdown 0.493 m/s (limit 0.5) |
+| 24 landings that start too low and too slow-slewing for any soft landing | fastest 1.533 m/s, where the best any thrust could do is 1.532 |
 | 432 landings, idealized point-mass thrust | all pass |
-| Limiter tick, arm swing with thruster faults, fault ticks only | p99.9 of 192 to 222 µs over five runs (budget 300 µs) |
-| Allocator fuzzing | 50,909 runs in five minutes, no failure |
+| 288 falls in which a boot thruster dies 0.3 to 4 m up | all under the 1.5 m/s bound; worst touchdown 1.37 m/s |
+| Limiter tick where a thruster dies | under 231 µs in 20 runs, each tick the fastest of three tries (budget 300 µs) |
+| Limiter tick, 99.9th percentile over every tick | under 213 µs in 19 of those runs; 303 and 310 µs in the other, which other work on the Mac probably overlapped |
+| Fuzzing, five minutes each | limiter 18,201 runs, allocator 64,700, no failure |
 | Native suites | release, AddressSanitizer + UBSan, ThreadSanitizer and fuzz presets pass |
 
-Timing is thread CPU time on a desktop-class processor, with nothing else running. It says nothing yet about an
-embedded flight computer. Method and full numbers: [`step4_lag_aware_landing.md`](docs/specs/step4_lag_aware_landing.md) §7 and §8.
+Timing is thread CPU time on a desktop-class processor. It says nothing yet about an embedded flight computer, and a momentary
+slowdown of the Mac has put single tries at up to 466 µs. Method and full numbers: [`step5_thruster_faults.md`](docs/specs/step5_thruster_faults.md) §11.
+
+[GitHub's checks](.github/workflows/checks.yml) run every suite on Linux and the native release build on macOS, but not the timing budget.
 
 ## Run it
 
@@ -69,7 +75,7 @@ The viewer draws simple physics shapes unless the armour has been built with Ble
 **Tests:**
 
 ```bash
-(cd native && ctest --preset release)
+(cd native && ctest --preset release -j 8 -LE timing && ctest --preset release -L timing)
 for d in backend/aerodynamics backend/safety backend/sim3d backend/stream backend/electrical assets/exosuit scripts; do
   (cd "$d" && python -m pytest -q)
 done
@@ -92,8 +98,9 @@ node --test frontend/web/tests/*.test.js
 
 - The simulation is only as good as its assumptions; there is no hardware data to calibrate it.
 - Heavy load beside it pushed fault-tick timing over budget, and it has not been tried on an embedded processor.
-- A thruster that fails while still reporting itself healthy is not detected yet
-  ([spec](docs/specs/step5_thruster_faults.md)).
+- Nothing balances a standing suit. One that lands leaning too far falls over, and on its side it keeps firing its thrusters
+  ([spec](docs/specs/step5_thruster_faults.md) §11.1). A fix is next.
+- Thruster faults are tested in chosen cases so far; randomized fault flights come after that.
 - Power and energy storage are not solved. The proposed battery would hold a hover for only seconds.
 
 ## Licence

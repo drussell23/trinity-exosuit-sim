@@ -7,6 +7,7 @@
 #include "check.hpp"
 #include "fixture.hpp"
 #include "reference_plant.hpp"
+#include "shards.hpp"
 
 #include "exosuit/allocation_geometry.hpp"
 #include "exosuit/attitude.hpp"
@@ -17,10 +18,15 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
 
 using exosuit::Mat3;
 using exosuit::Quat;
@@ -30,6 +36,7 @@ using exosuit::kZero;
 using exosuit::slot_setpoint;
 using exosuit::slot_state;
 using exosuit::test::Actuators;
+using exosuit::test::Case;
 using exosuit::test::about;
 using exosuit::test::check;
 using exosuit::test::inverse;
@@ -349,26 +356,24 @@ void heavy_offset_palm_out_lands(Actuators a) {
 
 // Both boundaries, met with the braking the lag leaves (step4_lag_aware_landing.md L-2): a brain that asks for half
 // the weight, then one that asks for all the thrust there is.
-void barriers_brake_in_time(Actuators a) {
-    for (const double fall_m : {2.0, 30.0, 120.0}) {
-        Flight down = start({}, a, fall_m);
-        for (int i = 0; i < 4000 && down.plant.touchdown_speed < 0.0; ++i) {
-            tick(down, {.fixed_weights = 0.5});
-        }
-        check(down.plant.touchdown_speed >= 0.0 &&
-                  down.plant.touchdown_speed <= exosuit::test::envelope().max_touchdown_speed_m_s * 1.01,
-              "floor: touches down within the envelope's speed");
+void floor_barrier_brakes_in_time(Actuators a, double fall_m) {
+    Flight down = start({}, a, fall_m);
+    for (int i = 0; i < 4000 && down.plant.touchdown_speed < 0.0; ++i) {
+        tick(down, {.fixed_weights = 0.5});
     }
+    check(down.plant.touchdown_speed >= 0.0 && down.plant.touchdown_speed <= exosuit::test::envelope().max_touchdown_speed_m_s * 1.01,
+          "floor: touches down within the envelope's speed");
+}
+
+void ceiling_barrier_brakes_in_time(Actuators a, double room_m) {
     const double most = exosuit::test::envelope().max_altitude_m;
-    for (const double room_m : {5.0, 60.0}) {
-        Flight up = start({}, a, most - room_m);
-        double top = 0.0;
-        for (int i = 0; i < 3000; ++i) {
-            tick(up, {.fixed_weights = 2.0});
-            top = std::max(top, altitude(up.plant));
-        }
-        check(top <= most && top > most - 1.0, "ceiling: stops under it, and near it");
+    Flight up = start({}, a, most - room_m);
+    double top = 0.0;
+    for (int i = 0; i < 3000; ++i) {
+        tick(up, {.fixed_weights = 2.0});
+        top = std::max(top, altitude(up.plant));
     }
+    check(top <= most && top > most - 1.0, "ceiling: stops under it, and near it");
 }
 
 // Any command at all (L-6): thrust cut and given back every `half_ticks`, so it is often cut while the suit still climbs
@@ -387,14 +392,6 @@ void a_chopped_command_lands_within_the_envelope(Actuators a, int half_ticks, do
     }
 }
 
-void chopped_commands(Actuators a) {
-    for (const int half_ticks : {1, 3, 8, 20, 30, 50, 80}) {
-        for (const double weights : {1.0, 1.5, 2.0}) {
-            a_chopped_command_lands_within_the_envelope(a, half_ticks, weights);
-        }
-    }
-}
-
 // The proof obligation (§6): over-demand, the ceiling barrier and saturation clamp only the force. On every tick the
 // allocation attains (no LIMIT_ALLOCATION), the realized torque is the controller's tau_d within delta_tau on every
 // world axis, the band stages 2 and 3 may use (allocator.cpp add_pins). tau_d leans for the force asked, not the one
@@ -408,35 +405,33 @@ double torque_miss(const exosuit_suit_state &s, const exosuit_safety_status &out
     return std::max({std::abs(miss.x), std::abs(miss.y), std::abs(miss.z)});
 }
 
-void clamping_keeps_the_torque() {
-    struct Case {
-        double altitude;
-        double climb;
-        double ask;
-    };
-    for (const Case c : {Case{.altitude = 20.0, .climb = 0.0, .ask = 9000.0}, Case{.altitude = 495.0, .climb = 5.0, .ask = 2500.0},
-                         Case{.altitude = 50.0, .climb = 0.0, .ask = 2000.0},}) {
-        Flight f = start({}, Actuators::kIdeal, c.altitude, about({.x = 1.0, .y = 0.0, .z = 0.0}, 0.2));
-        f.plant.v.y = c.climb;
-        double worst = 0.0;
-        int attained = 0;
-        for (int i = 0; i < 300; ++i) {
-            const exosuit_suit_state s = telemetry(f.plant);
-            const exosuit_thrust_command cmd = exosuit::test::command(++f.seq, kUp * c.ask);
-            f.now += exosuit::test::kTickNs;
-            f.last = f.suit->evaluate_raw(s, &cmd, f.now);
-            if (i > 0 && (f.last.limits_hit_mask & (std::uint64_t{1} << EXOSUIT_LIMIT_ALLOCATION)) == 0U) {  // tick 0: dt 0
-                worst = std::max(worst, torque_miss(s, f.last));
-                ++attained;
-            }
-            step(f.plant, f.last.applied);
+struct Clamp {
+    double altitude;
+    double climb;
+    double ask;
+};
+
+void clamping_keeps_the_torque(const Clamp &c) {
+    Flight f = start({}, Actuators::kIdeal, c.altitude, about({.x = 1.0, .y = 0.0, .z = 0.0}, 0.2));
+    f.plant.v.y = c.climb;
+    double worst = 0.0;
+    int attained = 0;
+    for (int i = 0; i < 300; ++i) {
+        const exosuit_suit_state s = telemetry(f.plant);
+        const exosuit_thrust_command cmd = exosuit::test::command(++f.seq, kUp * c.ask);
+        f.now += exosuit::test::kTickNs;
+        f.last = f.suit->evaluate_raw(s, &cmd, f.now);
+        if (i > 0 && (f.last.limits_hit_mask & (std::uint64_t{1} << EXOSUIT_LIMIT_ALLOCATION)) == 0U) {  // tick 0: dt 0
+            worst = std::max(worst, torque_miss(s, f.last));
+            ++attained;
         }
-        // δ_τ is held about stage 1's torque, which itself sits off τ_d by its regularization's pull (C6): measured
-        // here at most 3e-4 N·m, so 1e-3 N·m is allowed for it on top of the band.
-        constexpr double kStageOneResidualNm = 1e-3;
-        check(attained > 200 && worst <= exosuit::test::flight_config().torque_tolerance_nm + kStageOneResidualNm,
-              "clamped force, torque kept within delta_tau");
+        step(f.plant, f.last.applied);
     }
+    // δ_τ is held about stage 1's torque, which itself sits off τ_d by its regularization's pull (C6): measured
+    // here at most 3e-4 N·m, so 1e-3 N·m is allowed for it on top of the band.
+    constexpr double kStageOneResidualNm = 1e-3;
+    check(attained > 200 && worst <= exosuit::test::flight_config().torque_tolerance_nm + kStageOneResidualNm,
+          "clamped force, torque kept within delta_tau");
 }
 
 }  // namespace
@@ -492,38 +487,86 @@ void low_hover_never_idles(Actuators a) {
           name(a));
 }
 
-void ground_idle(Actuators a) {
-    touchdown_cuts_to_idle(a, {.w = 1.0, .x = 0.0, .y = 0.0, .z = 0.0});
-    touchdown_cuts_to_idle(a, about({.x = 0.0, .y = 0.0, .z = 1.0}, 0.3));  // tilted: the attitude loop levels it
-    takeoff_never_idles(a);
-    re_takeoff_releases(a);
-    low_hover_never_idles(a);
+// ---- the cases ----------------------------------------------------------------------------------------------
+
+std::string label(std::string_view what, std::initializer_list<double> numbers = {}) {
+    std::ostringstream out;
+    out.precision(std::numeric_limits<double>::max_digits10);
+    out << what;
+    for (const double number : numbers) {
+        out << ' ' << number;
+    }
+    return out.str();
+}
+
+template <typename Fly>
+void add(std::vector<Case> &cases, const std::string &what, Actuators a, Fly fly) {
+    cases.push_back({.name = what + ", " + name(a), .run = [=] { fly(a); }});
+}
+
+void add_ground_idle(std::vector<Case> &cases, Actuators a) {
+    const Quat level{.w = 1.0, .x = 0.0, .y = 0.0, .z = 0.0};
+    const Quat tilted = about({.x = 0.0, .y = 0.0, .z = 1.0}, 0.3);  // the attitude loop levels it
+    add(cases, "touchdown cuts to idle, level", a, [=](Actuators x) { touchdown_cuts_to_idle(x, level); });
+    add(cases, "touchdown cuts to idle, tilted", a, [=](Actuators x) { touchdown_cuts_to_idle(x, tilted); });
+    add(cases, "takeoff never idles", a, takeoff_never_idles);
+    add(cases, "re-takeoff releases", a, re_takeoff_releases);
+    add(cases, "low hover never idles", a, low_hover_never_idles);
+}
+
+void add_flights(std::vector<Case> &cases, Actuators a) {
+    add(cases, "hover", a, hover);
+    add(cases, "heading turn", a, heading_turn);
+    add(cases, "bank recovery", a, bank_recovery);
+    add(cases, "boot out in hover", a, boot_out_in_hover);
+    add(cases, "heavy offset, palm out, lands", a, heavy_offset_palm_out_lands);
+    for (const double fall_m : {2.0, 30.0, 120.0}) {
+        add(cases, label("floor barrier from", {fall_m}), a, [=](Actuators x) { floor_barrier_brakes_in_time(x, fall_m); });
+    }
+    for (const double room_m : {5.0, 60.0}) {
+        add(cases, label("ceiling barrier within", {room_m}), a, [=](Actuators x) { ceiling_barrier_brakes_in_time(x, room_m); });
+    }
+}
+
+void add_chopped_commands(std::vector<Case> &cases, Actuators a) {
+    for (const int half_ticks : {1, 3, 8, 20, 30, 50, 80}) {
+        for (const double weights : {1.0, 1.5, 2.0}) {
+            add(cases, label("chopped command", {static_cast<double>(half_ticks), weights}), a,
+                [=](Actuators x) { a_chopped_command_lands_within_the_envelope(x, half_ticks, weights); });
+        }
+    }
+}
+
+void add_flips(std::vector<Case> &cases, Actuators a) {
+    add(cases, "flip 3.09 about y", a, [](Actuators x) { large_error_recovery({.x = 0.0, .y = 1.0, .z = 0.0}, 3.09, x); });
+    // Step 4c: exactly pi is a knife edge (the overshoot once read 0.034 at pi and 0.183 at pi + 1e-12), so every
+    // axis is judged over a symmetric spread of start angles around it, not at one value.
+    for (const Vec3 axis : {Vec3{.x = 0, .y = 1, .z = 0}, Vec3{.x = 0, .y = 0, .z = 1}, Vec3{.x = 1, .y = 0, .z = 0},
+                            Vec3{.x = 0.48, .y = 0.6, .z = 0.64}, Vec3{.x = std::numbers::sqrt2 / 2.0, .y = 0, .z = std::numbers::sqrt2 / 2.0},}) {
+        for (const double off : {0.0, 1e-12, -1e-12, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3}) {
+            add(cases, label("flip by pi plus the first, about the rest:", {off, axis.x, axis.y, axis.z}), a,
+                [=](Actuators x) { large_error_recovery(axis, kPi + off, x, off == 0.0); });
+        }
+    }
+}
+
+std::vector<Case> every_case() {
+    std::vector<Case> cases;
+    for (const Actuators a : {Actuators::kIdeal, Actuators::kLagged}) {
+        add_ground_idle(cases, a);
+        add_flights(cases, a);
+        add_chopped_commands(cases, a);
+        add_flips(cases, a);
+    }
+    for (const Clamp c : {Clamp{.altitude = 20.0, .climb = 0.0, .ask = 9000.0}, Clamp{.altitude = 495.0, .climb = 5.0, .ask = 2500.0},
+                          Clamp{.altitude = 50.0, .climb = 0.0, .ask = 2000.0},}) {
+        cases.push_back({.name = label("clamping keeps the torque at", {c.altitude, c.ask}), .run = [=] { clamping_keeps_the_torque(c); }});
+    }
+    return cases;
 }
 
 }  // namespace
 
-int main() {
-    for (const Actuators a : {Actuators::kIdeal, Actuators::kLagged}) {
-        ground_idle(a);
-        hover(a);
-        heading_turn(a);
-        bank_recovery(a);
-        boot_out_in_hover(a);
-        heavy_offset_palm_out_lands(a);
-        barriers_brake_in_time(a);
-        chopped_commands(a);
-    }
-    for (const Actuators a : {Actuators::kIdeal, Actuators::kLagged}) {
-        large_error_recovery({.x = 0.0, .y = 1.0, .z = 0.0}, 3.09, a);
-        // Step 4c: exactly pi is a knife edge (the overshoot once read 0.034 at pi and 0.183 at pi + 1e-12), so every
-        // axis is judged over a symmetric spread of start angles around it, not at one value.
-        for (const Vec3 axis : {Vec3{.x = 0, .y = 1, .z = 0}, Vec3{.x = 0, .y = 0, .z = 1}, Vec3{.x = 1, .y = 0, .z = 0},
-                                Vec3{.x = 0.48, .y = 0.6, .z = 0.64}, Vec3{.x = std::numbers::sqrt2 / 2.0, .y = 0, .z = std::numbers::sqrt2 / 2.0},}) {
-            for (const double off : {0.0, 1e-12, -1e-12, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3}) {
-                large_error_recovery(axis, kPi + off, a, off == 0.0);
-            }
-        }
-    }
-    clamping_keeps_the_torque();
-    return exosuit::test::finish("closed_loop_test");
+int main(int argc, char **argv) {
+    return exosuit::test::run_suite("closed_loop_test", every_case, {argv, static_cast<std::size_t>(argc)});
 }

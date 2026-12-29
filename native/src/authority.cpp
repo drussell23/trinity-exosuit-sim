@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <optional>
 
 namespace exosuit {
 namespace {
@@ -155,6 +156,18 @@ exosuit_authority_result Allocator::exact_authority(const exosuit_authority_requ
         return out;
     }
     return run_now(request, false);
+}
+
+std::optional<double> Allocator::zero_torque_lift(const exosuit_authority_request &request) noexcept {
+    if (!authority_valid(request)) {
+        return std::nullopt;
+    }
+    AuthorityRun run{};
+    begin_run(now_, run, request, false);
+    std::uint64_t iterations = 0;
+    step_run(now_, run, 1, iterations);  // U_0 is the first of the LPs
+    const bool capped = (run.result.flags_mask & bit(EXOSUIT_ALLOCATION_FLAG_CAPPED)) != 0U;
+    return capped || !now_.plant.finite ? std::nullopt : std::optional<double>(run.result.zero_torque.upper_n);
 }
 
 void Allocator::prime(exosuit_authority_request armed) noexcept {

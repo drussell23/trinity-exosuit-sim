@@ -25,6 +25,7 @@ include(ExosuitFuzz)        # exosuit_add_fuzzer(<name> <source> <libs>)
 
 # ---- ABI version: read from ffi.h, the one place it is written ---------------
 set(EXOSUIT_FFI_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/include/exosuit/ffi.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${EXOSUIT_FFI_HEADER}")  # a new version renames the library
 foreach(_part MAJOR MINOR)
     file(STRINGS "${EXOSUIT_FFI_HEADER}" _line REGEX "^#define EXOSUIT_FFI_ABI_${_part}[ \t]+[0-9]+")
     string(REGEX REPLACE "^#define EXOSUIT_FFI_ABI_${_part}[ \t]+([0-9]+).*$" "\\1" EXOSUIT_FFI_ABI_${_part} "${_line}")
@@ -43,13 +44,15 @@ add_library(exosuit_native STATIC
     src/flight_pipeline.cpp
     src/qp.cpp
     src/safety_limiter.cpp
+    src/thrust_band.cpp
     src/verification.cpp
 )
 # The flight arithmetic is strict IEEE-754 in every build (no fused multiply-add), so a
 # debug, a sanitizer and a release build compute the same bits (step 2 lock 4; step 3).
 if(NOT MSVC)
     set_source_files_properties(src/allocation_geometry.cpp src/allocator.cpp src/attitude.cpp src/authority.cpp
-        src/flight_pipeline.cpp src/qp.cpp src/safety_limiter.cpp src/verification.cpp
+        src/flight_pipeline.cpp src/qp.cpp src/safety_limiter.cpp src/thrust_band.cpp
+        src/verification.cpp
         PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 target_include_directories(exosuit_native PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

@@ -29,7 +29,7 @@ import numpy as np
 from ..aerodynamics.environmental_effects.atmospheric_density import density_at_altitude
 from ..aerodynamics.flight_models.aerodynamic_forces import aerodynamic_forces
 from ..safety.allocator import SLOTS, thruster_state, thrusters
-from .actuators import ThrusterPlant
+from .actuators import AS_RATED, Imperfections, ThrusterPlant
 from .bluff_body import BluffBody
 from .frames import from_mujoco, quaternion_from_mujoco, quaternion_to_mujoco, to_mujoco
 from .. import skeleton
@@ -60,8 +60,11 @@ class BodyState:
 
 class SuitWorld:
     def __init__(self, spec: Mapping[str, Any], model: Optional[mujoco.MjModel] = None, *,
-                 ideal_actuators: bool = False, aerodynamics: bool = True):
-        """`aerodynamics` False leaves lift and drag out (the locked parity gate's rigid body has none)."""
+                 ideal_actuators: bool = False, aerodynamics: bool = True,
+                 imperfections: Imperfections = AS_RATED):
+        """`aerodynamics` False leaves lift and drag out (the locked parity gate's rigid body has none);
+        `imperfections` are the thrusters' own: noise on what live_thrusters reports, never on what they make, and a true
+        lag off its rating."""
         self.spec = spec
         self.aerodynamics = aerodynamics
         self.model = model if model is not None else build_model(spec)
@@ -73,7 +76,7 @@ class SuitWorld:
         self._colliders = self._suit_colliders()
         self.physics_steps = round(spec["simulation_3d"]["control_dt_s"] / self.model.opt.timestep)
         self.control_dt_s = self.physics_steps * self.model.opt.timestep
-        self.thrusters = ThrusterPlant(self.model, spec, ideal_actuators)
+        self.thrusters = ThrusterPlant(self.model, spec, ideal_actuators, imperfections)
         self.wind: Wind = still
         self.bluff_body = BluffBody(spec["aerodynamics"]["bluff_body"])
         self._suit_origin = self._rest_origin()
@@ -156,9 +159,10 @@ class SuitWorld:
         """Every hinge's angle now (rad), by joint."""
         return {joint: float(self.data.joint(joint).qpos[0]) for joint in self._servos}
 
-    def step_thrusters(self, applied: Any) -> BodyState:
+    def step_thrusters(self, applied: Any, fault_mask: int = 0) -> BodyState:
         """Fly the limiter's applied setpoints (a ThrusterSetpoints struct) for one control tick through the
-        thrusters and the air (_airflow)."""
+        thrusters and the air (_airflow), the cut-off valve of every slot in `fault_mask` closed."""
+        self.thrusters.shut = frozenset(i for i in range(len(SLOTS)) if fault_mask >> i & 1)
         self.thrusters.command(self.data, [(getattr(applied, n).thrust_n, _xyz(getattr(applied, n).direction))
                                            for n in SLOTS])
         servos = list(self._servos.values())
@@ -187,8 +191,8 @@ class SuitWorld:
 
     def live_thrusters(self, failed: frozenset = frozenset()) -> Any:
         """The LIVE limiter's thruster telemetry (Thrusters struct, world, Y-up): levers from the centre of mass,
-        neutral axes (each site's z), the spec's ratings, what each makes now, and health."""
-        centre, made = self.data.subtree_com[self.body_id], self.thrusters.measured_world(self.data)
+        neutral axes (each site's z), the spec's ratings, what each one's sensor says it makes, and health."""
+        centre, made = self.data.subtree_com[self.body_id], self.thrusters.reported_world(self.data)
         states = []
         for i, (site, rating) in enumerate(zip(self.thrusters.sites, self.thrusters.ratings)):
             states.append(thruster_state(

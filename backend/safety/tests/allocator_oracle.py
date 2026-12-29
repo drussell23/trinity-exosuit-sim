@@ -234,6 +234,7 @@ class StageRequest:
     attitude: Sequence[float] = (1.0, 0.0, 0.0, 0.0)
     up: tuple[float, float, float] = (0.0, 1.0, 0.0)
     mask: int = 0
+    lift_limit_n: Optional[float] = None          # on the floor: no stage makes more lift than this
 
 
 def slew_rows(plant: Plant, request: StageRequest, settings: Mapping[str, Any], dt: float) -> tuple[np.ndarray, np.ndarray]:
@@ -257,6 +258,26 @@ def slew_rows(plant: Plant, request: StageRequest, settings: Mapping[str, Any], 
             rows.append(row)
             rhs.append(bound)
     return np.array(rows).reshape(-1, n), np.array(rhs)
+
+
+def least_force(t: Thruster, actual: tuple[float, np.ndarray], facets: int, dt: float) -> np.ndarray:
+    """As little as one thruster can surely be told this tick (step5_thruster_faults.md §11), by angles: along its nozzle,
+    turned toward its axis until it is on the circular cone the facets hold, with (thrust - window) left along the nozzle."""
+    thrust, d = actual[0], np.asarray(actual[1])
+    window = t.slew_n_per_s * dt / (1.0 - math.exp(-dt / t.tau_s) if t.tau_s > 0.0 else 1.0)
+    held = math.acos(min(1.0, float(t.axis @ d)))
+    angle = min(held, math.atan(math.tan(t.cone) * math.cos(math.pi / facets)))
+    side = d - (t.axis @ d) * t.axis
+    lean = side / np.linalg.norm(side) if np.linalg.norm(side) > 0.0 else np.zeros(3)
+    direction = math.cos(angle) * t.axis + math.sin(angle) * lean
+    return max(max(thrust - window, 0.0) / math.cos(held - angle), t.min_n / math.cos(angle)) * direction
+
+
+def reachable_lift_limit(plant: Plant, request: StageRequest, settings: Mapping[str, Any], dt: float) -> float:
+    up = np.asarray(request.up)
+    least = sum(up @ least_force(t, a, settings["cone_facets"], dt)
+                for t, a in zip(plant.thrusters, request.actual) if t.healthy)
+    return max(request.lift_limit_n, least + settings["vertical_tolerance_n"])
 
 
 @dataclass(frozen=True)
@@ -341,6 +362,9 @@ def stage_problem(plant: Plant, request: StageRequest, settings: Mapping[str, An
     a2, b2 = slew_rows(plant, request, settings, dt)
     a_ub, b_ub = [a1 * scale, a2 * scale], [b1, b2]
     bf, bt = wrench_matrices(ts)
+    if request.lift_limit_n is not None:
+        a_ub += [((np.asarray(request.up) @ bf) * scale)[None, :]]
+        b_ub += [[reachable_lift_limit(plant, request, settings, dt)]]
     if stage >= 1:
         a_ub += [bt * scale, -bt * scale]
         b_ub += [band + pinned_torque, band - pinned_torque]
@@ -482,7 +506,7 @@ def allocation_request(plant: Plant, request: StageRequest, dt: float) -> ctypes
         previous=native.setpoints([native.setpoint(*s) for s in request.previous]),
         force_n=native.vector3(request.force_n), torque_nm=native.vector3(request.torque_nm),
         attitude=S["Quaternion"](*request.attitude), up=native.vector3(request.up), dt_s=float(dt),
-        mask=int(request.mask))
+        mask=int(request.mask), lift_limited=request.lift_limit_n is not None, lift_limit_n=float(request.lift_limit_n or 0.0))
 
 
 def setpoints_of(result: ctypes.Structure) -> list[tuple[float, np.ndarray]]:

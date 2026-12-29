@@ -10,11 +10,15 @@
 //   - otherwise the realized thrust never exceeds what the thrusters together can make;
 //   - verdict and mode are values the protocol defines;
 //   - the braking horizon: none when STOPPED; otherwise it names the ceiling or
-//     the floor, is finite, and its stop is that boundary minus (plus) the margin;
+//     the floor, is finite, and its stop is that boundary minus (plus) the margin, or the boundary when nothing can brake;
+//   - the thruster residual is finite and never negative, a masked slot stays masked until a reset, and until
+//     a whole fault window has passed since the start or a reset only a thruster that says it is unhealthy is masked;
 //   - the clamp size is a number and never negative (infinite only past the doubles);
 //   - ground idle (docs/specs/step4_mujoco_flight.md §3.2): reported only in NOMINAL (never over STOPPED or a
 //     failsafe), only with contact or straight after an idle tick (a hop), and an idle tick never raises the
 //     applied thrust or moves it by more than one slew step from the last tick's (same fault mask).
+// One input in four is a landing instead (step5 §11): tilted, any thrusters already failed, 1500-2000 N being made on
+// contact and 0-980 N asked, the thrusters doing as they are told. There no solve may fail: the limiter never holds (S7).
 // Any broken guarantee aborts, and libFuzzer keeps the input.
 #include "byte_reader.hpp"
 
@@ -28,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <numbers>
 #include <span>
 
 namespace {
@@ -102,7 +107,9 @@ void check_horizon(const exosuit_safety_status &out, const exosuit_safety_envelo
     require(std::isfinite(out.stopping_altitude_m) && std::isfinite(out.braking_margin_m));
     const bool ceiling = out.braking_toward == EXOSUIT_BARRIER_CEILING;
     const double expected = ceiling ? e.max_altitude_m - out.braking_margin_m : e.min_altitude_m + out.braking_margin_m;
-    require(std::abs(out.stopping_altitude_m - expected) <= kSlack * (1.0 + std::abs(expected)));
+    // Nothing to brake with (every thruster dead, say): the boundary itself, and the distance to it, never positive.
+    const bool cannot_brake = out.stopping_altitude_m == (ceiling ? e.max_altitude_m : e.min_altitude_m) && out.braking_margin_m <= 0.0;
+    require(cannot_brake || std::abs(out.stopping_altitude_m - expected) <= kSlack * (1.0 + std::abs(expected)));
 }
 
 // Every slot: finite, in [0, T_max], a unit direction; exactly zero when masked. Returns their total T_max.
@@ -125,6 +132,7 @@ void check_step(const exosuit_safety_status &out, const exosuit::SafetyLimiter::
     require(out.verdict >= EXOSUIT_VERDICT_PASSED && out.verdict <= EXOSUIT_VERDICT_FAILSAFE);
     require(out.mode >= EXOSUIT_MODE_NOMINAL && out.mode <= EXOSUIT_MODE_STOPPED);
     require(!std::isnan(out.clamped_thrust_delta_n) && out.clamped_thrust_delta_n >= 0.0);
+    require(std::isfinite(out.thruster_residual_n) && out.thruster_residual_n >= 0.0);
     const double most = check_setpoints(out, a.thrusters);
     if (out.mode == EXOSUIT_MODE_STOPPED) {
         require(exosuit::norm(out.thrust_n) == 0.0);
@@ -141,12 +149,21 @@ bool idle(const exosuit_safety_status &out) {
     return (out.limits_hit_mask & (std::uint64_t{1} << static_cast<unsigned>(EXOSUIT_LIMIT_GROUND_IDLE))) != 0U;
 }
 
-// What the previous tick left: whether it idled, its applied thrust and fault mask.
+// What the previous tick left: whether it idled, its applied thrust, fault mask and setpoints.
 struct Previous {
     bool idle = false;
     exosuit_vector3 thrust{};
     std::uint64_t mask = 0;
+    exosuit_thruster_setpoints applied{};
 };
+
+// Thrusters that did as they were told: without some of these, step 5's judge would mask every one within ticks.
+void echo(exosuit_suit_state &s, const exosuit_thruster_setpoints &applied) {
+    for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
+        const exosuit_thruster_setpoint &told = exosuit::slot_setpoint(applied, i);
+        exosuit::slot_state(s.thrusters, i).measured_thrust_n = told.direction * told.thrust_n;
+    }
+}
 
 void check_ground_idle(const exosuit_safety_status &out, const exosuit_suit_state &s, const Previous &prev,
                        const exosuit::SafetyLimiter::Arming &a, double dt_s, double most) {
@@ -163,6 +180,24 @@ void check_ground_idle(const exosuit_safety_status &out, const exosuit_suit_stat
     require(exosuit::norm(out.thrust_n - prev.thrust) <= (a.envelope.max_thrust_slew_n_per_s * dt_s) + slack);
 }
 
+// Since the start or the last reset: the ticks that count toward a fault window, and the slots that called themselves unhealthy.
+struct Judged {
+    std::uint64_t ticks = 0;
+    std::uint64_t unhealthy = 0;
+};
+
+// No count outlives a reset: nobody is masked by readings before a whole window (0.03 s, three ticks) of them.
+void check_judge(const exosuit_safety_status &out, const exosuit_suit_state &s, Judged &j, std::uint64_t step_ns, bool started) {
+    if (out.mode == EXOSUIT_MODE_STOPPED) {
+        return;  // not judged while stopped
+    }
+    j.ticks += started && step_ns > 0U ? 1U : 0U;
+    for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
+        j.unhealthy |= exosuit::slot_state(s.thrusters, i).healthy ? 0U : std::uint64_t{1} << i;
+    }
+    require(j.ticks >= 3U || (out.thruster_fault_mask & ~j.unhealthy) == 0U);
+}
+
 // A command near the weight (its vertical share around the cutback and takeoff fractions) or raw doubles.
 exosuit_vector3 command_force(ByteReader &in, std::uint8_t flags) {
     if ((flags & 8U) == 0U) {
@@ -172,11 +207,65 @@ exosuit_vector3 command_force(ByteReader &in, std::uint8_t flags) {
     return exosuit::kUp * (share * exosuit::test::hover_n());
 }
 
+double fraction(ByteReader &in) { return static_cast<double>(in.take<std::uint8_t>()) / 255.0; }
+
+// A landing's thrusters at the tilt `s` has, sharing `made_n` by rating along their axes, the slots of `out` failed.
+void land_thrusters(exosuit_suit_state &s, double made_n, std::uint64_t out) {
+    double most = 0.0;
+    s.thrusters = exosuit::test::thrusters();
+    for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
+        most += exosuit::slot_state(s.thrusters, i).max_thrust_n;
+    }
+    for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
+        exosuit_thruster_state &t = exosuit::slot_state(s.thrusters, i);
+        t.neutral_axis = exosuit::rotate(s.attitude, t.neutral_axis);
+        t.lever_m = exosuit::rotate(s.attitude, t.lever_m);
+        t.measured_thrust_n = t.neutral_axis * (made_n * t.max_thrust_n / most);
+        t.healthy = (out & (std::uint64_t{1} << i)) == 0U;
+    }
+}
+
+exosuit_suit_state touchdown(ByteReader &in) {
+    constexpr double kMostTiltRad = 0.35;
+    const double half = 0.5 * kMostTiltRad * fraction(in);
+    const double way = 2.0 * std::numbers::pi * fraction(in);
+    exosuit_suit_state s = exosuit::test::state_at(0.0);
+    s.attitude = {.w = std::cos(half), .x = std::sin(half) * std::cos(way), .y = 0.0, .z = std::sin(half) * std::sin(way)};
+    const double made_n = 1500.0 + (500.0 * fraction(in));
+    land_thrusters(s, made_n, in.take<std::uint8_t>() & exosuit::kAllSlots);
+    return s;
+}
+
+void land(ByteReader &in) {
+    const exosuit::SafetyLimiter::Arming a = exosuit::test::arming(EXOSUIT_THRUSTER_GEOMETRY_LIVE);
+    exosuit_envelope_fault fault{};
+    auto limiter = exosuit::SafetyLimiter::create(a, fault);
+    require(limiter != nullptr);
+    exosuit_suit_state s = touchdown(in);
+    (void)limiter->evaluate(s, nullptr, 0);
+    constexpr std::uint64_t kReserve = std::uint64_t{1} << static_cast<unsigned>(EXOSUIT_LIMIT_MOMENT_RESERVE);
+    for (std::uint64_t k = 1; !in.empty(); ++k) {
+        s.on_ground = (in.take<std::uint8_t>() & 7U) != 0U;
+        s.velocity_mps.y = 0.5 * (fraction(in) - 0.8);
+        s.angular_velocity_rps = {.x = 2.0 * (fraction(in) - 0.5), .y = 0.0, .z = 2.0 * (fraction(in) - 0.5)};
+        const exosuit_thrust_command c = exosuit::test::command(k, exosuit::kUp * (980.0 * fraction(in)));
+        const exosuit_safety_status out = limiter->evaluate(s, &c, k * exosuit::test::kTickNs);
+        check_step(out, a, false, false);
+        require(out.mode != EXOSUIT_MODE_FAILSAFE_LATCHED || (out.limits_hit_mask & kReserve) != 0U);
+        echo(s, out.applied);
+    }
+}
+
 }  // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {
     ByteReader in(std::span<const std::uint8_t>(data, size));
-    const bool live = (in.take<std::uint8_t>() & 1U) != 0U;
+    const auto kind = in.take<std::uint8_t>();
+    if ((kind & 6U) == 6U) {
+        land(in);
+        return 0;
+    }
+    const bool live = (kind & 1U) != 0U;
     const exosuit::SafetyLimiter::Arming a =
         exosuit::test::arming(live ? EXOSUIT_THRUSTER_GEOMETRY_LIVE : EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS);
     exosuit_envelope_fault fault{};
@@ -186,8 +275,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
     bool stopped = false;
     bool started = false;
     Previous prev{};
+    Judged judged{};
     while (!in.empty()) {
-        const exosuit_suit_state s = state(in, a.thrusters);
+        exosuit_suit_state s = state(in, a.thrusters);
         const auto flags = in.take<std::uint8_t>();
         const std::uint64_t sequence = in.take<std::uint64_t>();
         const exosuit_vector3 force = command_force(in, flags);
@@ -196,14 +286,20 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
         if ((flags & 2U) != 0U) {
             limiter->request_estop();
         }
+        if ((flags & 16U) != 0U) {
+            echo(s, prev.applied);
+        }
         const bool reset = (flags & 4U) != 0U && limiter->reset_estop(s);
         now += step_ns;
         const exosuit_safety_status out = limiter->evaluate(s, (flags & 1U) != 0U ? &c : nullptr, now);
         check_step(out, a, stopped, reset);
+        require(reset || (prev.mask & ~out.thruster_fault_mask) == 0U);
+        judged = reset ? Judged{} : judged;
+        check_judge(out, s, judged, step_ns, started);
         const double dt_s = started ? std::min(static_cast<double>(step_ns) / 1e9, a.envelope.watchdog_timeout_ms / 1e3)
                                     : 0.0;
         check_ground_idle(out, s, prev, a, dt_s, check_setpoints(out, a.thrusters));
-        prev = {.idle = idle(out), .thrust = out.thrust_n, .mask = out.thruster_fault_mask};
+        prev = {.idle = idle(out), .thrust = out.thrust_n, .mask = out.thruster_fault_mask, .applied = out.applied};
         started = true;
         stopped = out.mode == EXOSUIT_MODE_STOPPED;
     }

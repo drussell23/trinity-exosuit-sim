@@ -17,6 +17,7 @@ Build locks (operator, 2026-12-23):
    `unit_vector_tolerance`; anything further off, or non-finite, is invalid telemetry. A measured thrust up to
    `telemetry_clamp_tolerance_n` over T_max is clamped to T_max. Beyond that, or pointing outside its true cone
    by more than `cone_reentry_margin_rad`, it is a thruster fault and masks the slot.
+   (Step 5a replaced both tests with the lag band: `step5_thruster_faults.md`, lock 1.)
 4. **Phase margin at arming, and lagged closed-loop flights.** `envelope.cpp` refuses
    `attitude_damping_ratio` < `attitude_min_damping_ratio`, and an open-loop phase margin under
    `attitude_min_phase_margin_deg` (§5a), computed against the slowest thruster's `time_constant_s` and the
@@ -176,7 +177,7 @@ Steps 1–4 and the net-force interlocks are unchanged except where marked.
 - A measured thrust vector m gives the actual thrust ‖m‖ and direction m/‖m‖. Under `direction_epsilon_n`, the
   slot keeps its last applied direction (step 2's held direction). In point mass, the direction then turns with
   the body step (lock 1).
-- ‖m‖ ≤ T_max + `telemetry_clamp_tolerance_n` is clamped to T_max. Above that, or with the direction outside the
+- (Replaced by step 5a's lag band.) ‖m‖ ≤ T_max + `telemetry_clamp_tolerance_n` is clamped to T_max. Above that, or with the direction outside the
   true cone by more than `cone_reentry_margin_rad` (rule F1's margin, so a direction inside it can always
   re-enter in one tick), the slot is masked with `LIMIT_THRUSTER_FAULT`.
 - The ratings must equal those armed with, bit for bit. Otherwise it is invalid telemetry.

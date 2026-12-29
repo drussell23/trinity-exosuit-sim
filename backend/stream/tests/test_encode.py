@@ -24,7 +24,7 @@ def sample_frame():
     applied = setpoints([setpoint(300.0 + i, (0.0, 1.0, 0.0)) for i in range(4)])
     status = SafetyStatus(np.array([10.0, 950.0, -5.0]), Verdict.VERDICT_LIMITED,
                           frozenset({Limit.LIMIT_SLEW, Limit.LIMIT_TILT}), 42, Mode.MODE_NOMINAL,
-                          Barrier.BARRIER_FLOOR, 1.75, -0.125, 37.5, applied, np.array([1.5, -2.0, 0.25]), 4, 1796.0, 6.5)
+                          Barrier.BARRIER_FLOOR, 1.75, -0.125, 37.5, applied, np.array([1.5, -2.0, 0.25]), 4, 1796.0, 6.5, 12.25)
     goal = Goal(GoalKind.WAYPOINT, 7, np.array([30.0, 12.0, -20.0]))
     return Frame(125, 1_250_000_000, SimpleNamespace(state=state, status=status), goal)
 
@@ -47,7 +47,7 @@ def test_every_field_is_carried():
     assert t.safety.applied.palm_l.direction.y == 1.0
     assert [t.safety.torque_nm.x, t.safety.torque_nm.y, t.safety.torque_nm.z] == [1.5, -2.0, 0.25]
     assert (t.safety.thruster_fault_mask, t.safety.vertical_authority_n) == (4, 1796.0)
-    assert t.safety.authority_deadband_used_nm == 6.5
+    assert (t.safety.authority_deadband_used_nm, t.safety.thruster_residual_n) == (6.5, 12.25)
     assert t.intent.sequence == 7 and t.intent.kind == enum_value("IntentKind", "INTENT_KIND_WAYPOINT")
     assert [t.intent.target_m.x, t.intent.target_m.y, t.intent.target_m.z] == [30.0, 12.0, -20.0]
 

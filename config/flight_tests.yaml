@@ -90,5 +90,71 @@ recovery:                  # 4f, group 3 (§8): the articulated suit in air agai
   max_overshoot_rad: 0.05
   final_lean_rad: 0.001    # at the end, the lean equals the air's equilibrium within this
 
+sensor_noise:              # 5a (step5_thruster_faults.md lock 1): the same flight with and without noise on the thrust sensors
+  noise_n: [0.5, 5.0]      # one sigma on each axis
+  lag_scales: [0.5, 1.0, 1.5]    # the true lag over the rated one
+  seed: 1
+  altitude_m: 6.0
+  waypoint_m: [4.0, 6.0, 3.0]    # flown with a half turn
+  seconds: {idle: 1.0, hover: 10.0, tour: 7.0, land: 9.0}
+  calm_setpoint_n: 0.5     # idle, takeoff, hover and landing: no setpoint further than this from the quiet flight's
+  max_step_ratio: 1.15     # turning or flipping: the setpoints' rms step from tick to tick, over the quiet flight's
+  flip_altitude_m: 300.0
+  flip_seconds: 4.0
+  max_flip_path_m: 0.5     # a noisy flip stays this close to the quiet one
+
+thruster_faults:           # 5b (step5_thruster_faults.md): a thruster breaks in a hover, still reporting itself healthy
+  noise_n: 5.0
+  seed: 2
+  lag_scales: [0.5, 1.0, 1.5]    # the true lag over the rated one
+  altitude_m: 10.0
+  settle_s: 3.0
+  hover_s: 1.0             # after the fault, before...
+  waypoint_m: [6.0, 12.0, 4.0]   # ...it flies here with a half turn
+  tour_s: 4.0
+  weak_share: 0.5          # a weak thruster makes this share of what it is told
+  max_notice_s: 0.10       # fault to mask, for the faults that must be caught in the hover
+  max_height_lost_m: 0.5   # ...and by then the hover has moved no further than this, up or down
+  max_height_gained_m: 0.5
+  second_after_s: 0.02     # two thrusters broken: at once, or the second this long after the first
+  stall_every: 5           # with a stalling clock, every such control tick repeats the last one's time
+  oracle_residual_n: 1.0e-9      # the limiter's residual and the independent one agree to this, every tick
+  healthy_ticks: 1000      # multi_thruster_flight.md §7, no false faults: each healthy flight lasts at least this long
+  climb_s: 4.0
+  land_s: 8.0
+  flip_altitude_m: 300.0
+  drop_altitude_m: 30.0    # asked for no thrust, it falls onto the floor barrier
+
+fault_landings:            # 5c (step5_thruster_faults.md §11): asked for no thrust, the suit falls onto the floor barrier and a boot dies
+  masses_kg: [80.0, 100.0, 120.0]
+  heights_m: [0.3, 0.5, 1.0, 2.0, 3.0]   # the boot dies this high
+  max_touchdown_m_s: 1.5
+  unprotected_height_m: 2.0  # with the setting off, a boot lost here...
+  min_unprotected_m_s: 3.0   # ...lands at least this hard: the bound above can fail
+  pilot_heights_m: [0.3, 0.5, 1.0]
+  swing_back: {mass_kg: 80.0, start_m: 29.0, height_m: 2.0}   # the faulted suit is mid-swing as it brakes: 1.64 m/s without the slow release
+  max_healthy_pilot_touchdown_m_s: 0.3
+  max_faulted_pilot_touchdown_m_s: 0.4   # operator 2026-12-26: a boot lost in the last metre of the pilot's landing
+  time_limit_s: 30.0         # every descent is down by then
+
+touchdowns:                # 5c (step5_thruster_faults.md §11): on the floor, balancing adds no lift
+  settle_s: 1.5            # hovering before, long enough for a thruster failed at the start to be noticed and flown without
+  hover_altitude_m: 60.0
+  gap_m: 0.02              # then set this far over the floor...
+  sink_m_s: 0.4            # ...sinking this fast and leaning
+  after_s: 6.0
+  hover_fractions: [0.0, 0.5, 0.85, 0.995]
+  # Fore and aft the feet hold a still suit to 0.087 rad (backward), and landings stay up to 0.05: past it nothing balances
+  # a suit in ground idle. Sideways the stance is wider.
+  fore_aft_lean_rad: 0.05
+  side_lean_rad: 0.10
+  max_rock_gap_m: 0.0003   # with 5 N on the floor it may rock clear by this much off one heel...
+  max_rock_ticks: 5        # ...for this long
+  hop: {sink_m_s: 0.48, starts_m: [0.2, 0.2012, 0.2024, 0.2036], hover_fractions: [0.99, 0.995], slew_n_per_s: 3000.0}
+  takeoff_fractions: [1.05, 1.2]
+  takeoff_s: 5.0
+  min_climb_m: 0.5
+  max_takeoff_lean_rad: 0.05
+
 flips:                     # 4d+: closed_loop_test's recoveries from about pi, ideal and lagged
   max_flip_overshoot_rad: 0.01   # native/tests/CMakeLists.txt reads this line

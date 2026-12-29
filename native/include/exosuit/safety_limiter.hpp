@@ -33,12 +33,15 @@
 #include "exosuit/allocator.hpp"
 #include "exosuit/attitude.hpp"
 #include "exosuit/ffi.h"
+#include "exosuit/thrust_band.hpp"
 #include "exosuit/vec3.hpp"
 #include "exosuit/verification.hpp"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 
 namespace exosuit {
@@ -92,6 +95,8 @@ class SafetyLimiter {
         exosuit_barrier toward = EXOSUIT_BARRIER_UNSPECIFIED;  // braking horizon (none when stopped)
         double stopping_altitude_m = 0.0;
         double margin_m = 0.0;
+        bool lift_limited = false;                // on the ground, not asking to climb: balancing may add no lift
+        double residual_n = 0.0;                  // the most any unmasked thruster's reading was off its band
     };
 
     struct Vertical {
@@ -104,6 +109,7 @@ class SafetyLimiter {
         double vertical_n = 0.0;     // A_v: with the moment reserve (POINT_MASS: at zero torque)
         double lower_n = 0.0;        // the largest lower bound: holding the reserve needs at least this
         double zero_torque_n = 0.0;  // U_0: what landing now plans with
+        double after_fault_n = std::numeric_limits<double>::infinity();  // the lift counted on after a fault; infinite: no limit
         double deadband_used_nm = 0.0;  // epsilon against the certificate it came from (0: an exact solve)
         bool known = false;
     };
@@ -117,6 +123,7 @@ class SafetyLimiter {
     [[nodiscard]] Vec3 target(const exosuit_suit_state &state, std::uint64_t now_ns, Tick &tick) noexcept;
     [[nodiscard]] Vec3 ground_idle(const exosuit_suit_state &state, Vec3 wanted, Tick &tick) noexcept;
     void update_ground_idle(const exosuit_suit_state &state, double up_n) noexcept;
+    [[nodiscard]] bool asks_to_climb(double up_n) const noexcept;
     [[nodiscard]] bool left_floor(const exosuit_suit_state &state) const noexcept;
     void clear_ground_idle() noexcept;
     [[nodiscard]] bool brain_silent(std::uint64_t now_ns) const noexcept;
@@ -131,6 +138,11 @@ class SafetyLimiter {
     [[nodiscard]] double held_lift(double dt_s) const noexcept;
     [[nodiscard]] Approach ceiling_approach(const exosuit_suit_state &state, double dt_s) const noexcept;
     [[nodiscard]] Approach floor_approach(const exosuit_suit_state &state, double dt_s) const noexcept;
+    [[nodiscard]] double greatest_slot_lift_n() const noexcept;
+    [[nodiscard]] Approach after_fault_approach(const exosuit_suit_state &state, double dt_s) const noexcept;
+    [[nodiscard]] bool looks_one_fault_ahead() const noexcept;
+    [[nodiscard]] double floor_margin(const exosuit_suit_state &state, const Approach &approach, double dt_s) const noexcept;
+    [[nodiscard]] double safe_sink(const exosuit_suit_state &state, const Approach &approach, double dt_s) const noexcept;
     void horizon(const exosuit_suit_state &state, Tick &tick) const noexcept;
     [[nodiscard]] double ceiling_thrust(const exosuit_suit_state &state, double dt_s) const noexcept;
     [[nodiscard]] double floor_thrust(const exosuit_suit_state &state, double dt_s, bool &rate_binds) const noexcept;
@@ -150,15 +162,17 @@ class SafetyLimiter {
     [[nodiscard]] bool slot_valid(const exosuit_thruster_state &in, const exosuit_thruster_state &armed) const noexcept;
     [[nodiscard]] bool state_physical(const exosuit_suit_state &state) const noexcept;
     void condition(const exosuit_suit_state &state, Tick &tick) noexcept;
-    void condition_slot(const exosuit_suit_state &state, std::size_t i, const Mat3 &frame, const Mat3 &turn) noexcept;
-    [[nodiscard]] exosuit_thruster_setpoint condition_actual(std::size_t i, const exosuit_thruster_state &t,
-                                                             Vec3 measured, const Mat3 &turn) noexcept;
-    [[nodiscard]] Vec3 held_direction(std::size_t i, const exosuit_thruster_state &t, const Mat3 &turn) const noexcept;
+    void condition_slot(const exosuit_suit_state &state, std::size_t i, const Mat3 &frame) noexcept;
+    void track_band(std::size_t i, Vec3 measured, const Mat3 &turn, double dt_s) noexcept;
+    void judge_slot(std::size_t i, const exosuit_thruster_state &in, Tick &tick) noexcept;
     [[nodiscard]] exosuit_authority_request authority_request(const exosuit_suit_state &state) const noexcept;
     [[nodiscard]] exosuit_authority_request authority_request_in(const Mat3 &frame) const noexcept;
     void update_authority(const exosuit_suit_state &state, Tick &tick) noexcept;
     void apply_reserve_rule(const exosuit_suit_state &state) noexcept;
     [[nodiscard]] bool reserve_holds() const noexcept;
+    void track_fault_lift(const exosuit_suit_state &state, Tick &tick) noexcept;
+    [[nodiscard]] double brakeable_lift_n(double lift_n) const noexcept;
+    void count_on(double lift_n, double dt_s) noexcept;
     void take_authority(const exosuit_authority_result &r) noexcept;
     void fly_thrusters(const exosuit_suit_state &state, Vec3 force, Tick &tick) noexcept;
     [[nodiscard]] Vec3 desired_torque(const exosuit_suit_state &state, const Mat3 &rd) const noexcept;
@@ -181,12 +195,15 @@ class SafetyLimiter {
     double control_dt_s_;
     std::uint64_t wow_window_ticks_;            // wow_window_s as whole control ticks (§3.2 lock 1)
     std::uint64_t wow_contacts_needed_;         // the ticks of that window with contact it takes to idle
+    std::uint64_t fault_window_ticks_;          // thruster_fault_window_s as whole control ticks (step 5 lock 2)
     AttitudeSettings attitude_;
     VerifyLimits verify_;
     Allocator allocator_;
     exosuit_allocation_request request_{};      // this tick's conditioned allocation request
     exosuit_thruster_setpoints applied_{};      // what the thrusters were last told (verified or held)
     exosuit_thruster_setpoints verified_{};     // the last verified setpoints: u_v of the hold (S7)
+    std::array<ThrustBand, kThrusterSlots> bands_{};  // what each thruster may be making (step 5)
+    std::array<std::uint64_t, kThrusterSlots> off_band_ticks_{};  // ticks in a row each reading was too far off its band
     double hold_k_ = 1.0;
     std::uint64_t mask_ = 0;                    // latched thruster faults, bit i = slot i
     Authority authority_{};
@@ -205,6 +222,7 @@ class SafetyLimiter {
     bool landing_now_ = false;                  // S4: the reserve was lost (latched until reset)
     bool wow_engaged_ = false;                  // weight-on-wheels ground idle (§3.2)
     bool have_body_ = false;
+    bool bands_known_ = false;                  // seeded from a reading, at the first tick and after a reset
     bool clock_started_ = false;
     bool have_command_ = false;
     bool have_sequence_ = false;

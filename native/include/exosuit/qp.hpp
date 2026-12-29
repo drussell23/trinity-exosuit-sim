@@ -25,9 +25,11 @@ inline constexpr std::size_t kMaxIterations = 256;
 inline constexpr std::size_t kMaxVars = 3 * kThrusterSlots;                           // 12
 inline constexpr std::size_t kSlewRowsPerThruster = 6;                                // axial 2, lateral 4
 inline constexpr std::size_t kPinRows = 6 + 2;                                        // torque inf-norm, vertical
+inline constexpr std::size_t kLiftLimitRows = 1;                                      // the lift limit on the ground
 // Per thruster: N cone facets, N umbrella cap rows (|f| <= T_max) and the T_min row.
 inline constexpr std::size_t kMaxInequalities =
-    (kThrusterSlots * ((2 * kMaxConeFacets) + 1)) + (kThrusterSlots * kSlewRowsPerThruster) + kPinRows;  // 164
+    (kThrusterSlots * ((2 * kMaxConeFacets) + 1)) + (kThrusterSlots * kSlewRowsPerThruster) + kPinRows +
+    kLiftLimitRows;  // 165
 inline constexpr std::size_t kMaxEqualities = 5;
 
 using QpVector = std::array<double, kMaxVars>;

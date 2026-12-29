@@ -1,5 +1,5 @@
 // pipeline_test.cpp -- the allocation pipeline inside evaluate() (docs/specs/step3_limiter_pipeline.md §3), one
-// behaviour per function: lock 1's low-thrust reversal, lock 2's hold cases, lock 3's conditioning, the mask and
+// behaviour per function: lock 1's low-thrust reversal, lock 2's hold cases, lock 3's conditioning (readings through step 5's band), the mask and
 // the land-now rule (S4), the barrier on the real authority (§4), the clock stall (S5) and the arming refusals.
 #include "allocator_fixture.hpp"
 #include "check.hpp"
@@ -107,30 +107,39 @@ void hold_from_nothing_ramps_to_zero() {
     check(exosuit::finite(out.thrust_n) && exosuit::norm(out.thrust_n) == 0.0, "zero net force, finite");
 }
 
-// Hovering with T_min boots: the first tick's reading is the hover setpoints (as if spooled), then the echo.
+// Hovering with T_min boots. They cannot spool up from zero, so the suit is reset while they make the hover's thrust: the
+// first tick after a reset believes its reading.
 Suit hovering_with_tmin(Clock &k) {
     Suit l(tmin_arming());
+    l.request_estop();
+    (void)fly(l, with_tmin(state_at(50.0)), kUp * hover_n(), 1, k);
+    check(l.reset_estop(with_tmin(state_at(50.0))), "reset");
     exosuit_suit_state s = with_tmin(state_at(50.0));
-    s.thrusters = exosuit::test::point_mass_thrusters();
-    s = with_tmin(s);
     const exosuit_thruster_setpoints spooled = exosuit::test::hover_setpoints();
     for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
         const exosuit_thruster_setpoint &h = slot_setpoint(spooled, i);
         slot_state(s.thrusters, i).measured_thrust_n = h.direction * h.thrust_n;
     }
     (void)raw(l, s, kUp * hover_n(), k);
-    (void)raw(l, s, kUp * hover_n(), k);
-    (void)fly(l, with_tmin(state_at(50.0)), kUp * hover_n(), 50, k);
+    const auto out = fly(l, with_tmin(state_at(50.0)), kUp * hover_n(), 50, k);
+    check(out.mode == EXOSUIT_MODE_NOMINAL && std::abs(out.thrust_n.y - hover_n()) < 1e-3, "hovering on boots with a floor");
     return l;
 }
 
-// Lock 2: the hold starts the tick a boot reads zero (infeasible against its T_min) while palm_l fails: palm_l is
+// One tick of an axis no nozzle can follow: boot_l's turned right round, its thrust a cone away from every allowed one. Its
+// T_min rules out answering with zero, so the allocation is infeasible: this drives the hold in flight. (A thrust reading cannot:
+// the band takes it only as far as the thruster could be, step 5.)
+exosuit_suit_state upside_down_boot(exosuit_suit_state s) {
+    slot_state(s.thrusters, 0).neutral_axis = slot_state(s.thrusters, 0).neutral_axis * -1.0;
+    return s;
+}
+
+// Lock 2: the hold starts the tick boot_l's axis is upside down (infeasible against its T_min) while palm_l fails: palm_l is
 // zeroed at once; on the ground the goal is 0, k ramps within every slot's slew and stops at the boots' T_min.
 void hold_zeroes_a_new_mask_and_respects_tmin() {
     Clock k;
     Suit l = hovering_with_tmin(k);
-    exosuit_suit_state glitch = unhealthy(l.echoed(with_tmin(state_at(50.0))), 4U);
-    slot_state(glitch.thrusters, 0).measured_thrust_n = exosuit::kZero;
+    const exosuit_suit_state glitch = upside_down_boot(unhealthy(l.echoed(with_tmin(state_at(50.0))), 4U));
     exosuit_safety_status out = raw(l, glitch, kUp * hover_n(), k);
     check(out.mode == EXOSUIT_MODE_FAILSAFE_LATCHED && has(out, EXOSUIT_LIMIT_ALLOCATION), "glitch: latched hold");
     check(slot_setpoint(out.applied, 2).thrust_n == 0.0, "the slot masked that tick is zero at once");
@@ -153,9 +162,8 @@ void hold_zeroes_a_new_mask_and_respects_tmin() {
 void hold_with_every_slot_masked_is_zero() {
     Clock k;
     Suit l = hovering_with_tmin(k);
-    exosuit_suit_state glitch = l.echoed(with_tmin(state_at(50.0)));
-    slot_state(glitch.thrusters, 0).measured_thrust_n = exosuit::kZero;
-    (void)raw(l, glitch, kUp * hover_n(), k);
+    const auto held = raw(l, upside_down_boot(l.echoed(with_tmin(state_at(50.0)))), kUp * hover_n(), k);
+    check(held.mode == EXOSUIT_MODE_FAILSAFE_LATCHED && exosuit::norm(held.thrust_n) > 0.0, "glitch: latched hold");
     const auto out = fly(l, unhealthy(with_tmin(state_at(50.0)), 15U), kUp * hover_n(), 5, k);
     check(exosuit::norm(out.thrust_n) == 0.0 && exosuit::finite(out.thrust_n), "every slot masked: zero, finite");
 }
@@ -173,31 +181,194 @@ void near_unit_axes_are_renormalized() {
     check(bad.mode == EXOSUIT_MODE_STOPPED && has(bad, EXOSUIT_LIMIT_INVALID_TELEMETRY), "far off unit: refused");
 }
 
-// Lock 3: a reading 1 N over T_max is clamped; 3 N over (past the 2 N tolerance), or 0.02 rad outside the true cone
-// (past the 0.01 margin), is a thruster fault.
-void excursions_clamp_or_mask() {
-    struct Case {
-        Vec3 measured;
-        std::uint64_t mask;
-        const char *what;
-    };
+bool same_setpoints(const exosuit_thruster_setpoints &a, const exosuit_thruster_setpoints &b) {
+    bool same = true;
+    for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
+        const exosuit_thruster_setpoint &x = slot_setpoint(a, i);
+        const exosuit_thruster_setpoint &y = slot_setpoint(b, i);
+        same = same && x.thrust_n == y.thrust_n && x.direction.x == y.direction.x && x.direction.y == y.direction.y &&
+               x.direction.z == y.direction.z;
+    }
+    return same;
+}
+
+// Step 5 lock 1: one odd reading neither masks a thruster nor moves the allocator. An ideal suit's band is a single thrust, so
+// its setpoints are those of a twin whose sensor read true, to the bit.
+void an_odd_reading_changes_nothing() {
     const double cone = slot_state(exosuit::test::thrusters(), 0).cone_half_angle_rad;
-    const std::array<Case, 4> cases{{
-        {.measured = kUp * 751.0, .mask = 0U, .what = "1 N over T_max: clamped"},
-        {.measured = kUp * 753.0, .mask = 1U, .what = "3 N over T_max: masked"},
-        {.measured = Vec3{.x = std::sin(cone + 0.005), .y = std::cos(cone + 0.005), .z = 0.0} * 300.0, .mask = 0U,
-         .what = "inside the re-entry margin: flown",},
-        {.measured = Vec3{.x = std::sin(cone + 0.02), .y = std::cos(cone + 0.02), .z = 0.0} * 300.0, .mask = 1U,
-         .what = "outside the cone past the margin: masked",},
-    },};
-    for (const Case &c : cases) {
-        Suit l;
+    const std::array<Vec3, 5> readings{
+        kUp * 753.0, Vec3{.x = std::sin(cone + 0.02), .y = std::cos(cone + 0.02), .z = 0.0} * 300.0, exosuit::kZero, kUp * -8.0,
+        Vec3{.x = 5.0, .y = 395.0, .z = -5.0},};
+    for (const Vec3 &reading : readings) {
+        Suit odd;
+        Suit twin;
+        Clock k;
+        Clock same;
+        (void)fly(odd, state_at(50.0), kUp * hover_n(), 100, k);
+        exosuit_suit_state s = odd.echoed(state_at(50.0));
+        slot_state(s.thrusters, 0).measured_thrust_n = reading;
+        const auto out = raw(odd, s, kUp * hover_n(), k);
+        const auto want = fly(twin, state_at(50.0), kUp * hover_n(), 101, same);
+        check(out.thruster_fault_mask == 0U && out.mode == EXOSUIT_MODE_NOMINAL, "an odd reading masks nothing");
+        check(same_setpoints(out.applied, want.applied), "and moves no setpoint");
+    }
+}
+
+// After a stop the thrusters were not followed: the band starts again from what they read, not from what it last was.
+void a_reset_starts_from_the_readings() {
+    Suit l(exosuit::test::arming());
+    Clock k;
+    (void)fly(l, state_at(50.0), kUp * hover_n(), 100, k);
+    l.request_estop();
+    check(fly(l, state_at(50.0), kUp * hover_n(), 1, k).mode == EXOSUIT_MODE_STOPPED, "stopped");
+    check(l.reset_estop(state_at(50.0)), "reset");
+    exosuit_suit_state spinning = l.echoed(state_at(50.0));
+    slot_state(spinning.thrusters, 0).measured_thrust_n = kUp * 400.0;
+    const auto out = raw(l, spinning, kUp * hover_n(), k);
+    check(slot_setpoint(out.applied, 0).thrust_n > 300.0, "a boot still making 400 N is planned from 400 N");
+}
+
+// One tick of hovering with every reading in `slots` (boot_l's unless said) `off_n` over what its thruster makes; `stall`
+// keeps the clock where it was.
+exosuit_safety_status misread(Suit &l, double off_n, Clock &k, bool stall = false, std::uint64_t slots = 1U) {
+    exosuit_suit_state s = l.echoed(state_at(50.0));
+    for (std::size_t i = 0; i < exosuit::kThrusterSlots; ++i) {
+        Vec3 &m = slot_state(s.thrusters, i).measured_thrust_n;
+        m = (slots & (std::uint64_t{1} << i)) != 0U ? m + (kUp * off_n) : m;
+    }
+    const exosuit_thrust_command c = command(++k.seq, kUp * hover_n());
+    k.now += stall ? 0U : kTickNs;
+    return l.evaluate_raw(s, &c, k.now);
+}
+
+// Step 5 P-2: a reading over the limit on three ticks in a row (0.03 s) masks its thruster on the third, in that tick.
+void a_wrong_reading_masks_after_the_window() {
+    Suit l;
+    Clock k;
+    (void)fly(l, state_at(50.0), kUp * hover_n(), 100, k);
+    for (int i = 0; i < 2; ++i) {
+        const auto early = misread(l, -61.0, k);
+        check(early.thruster_fault_mask == 0U && std::abs(early.thruster_residual_n - 61.0) < 1e-9, "not yet, but reported");
+    }
+    const auto out = misread(l, -61.0, k);
+    check(out.thruster_fault_mask == 1U && has(out, EXOSUIT_LIMIT_THRUSTER_FAULT), "masked on the third tick");
+    check(slot_setpoint(out.applied, 0).thrust_n == 0.0 && out.mode == EXOSUIT_MODE_NOMINAL, "off in that tick, flying on");
+    check(std::abs(out.thruster_residual_n - 61.0) < 1e-9, "with the residual it was masked for");
+    const auto later = misread(l, 500.0, k);
+    check(later.thruster_fault_mask == 1U && later.thruster_residual_n < 1e-9, "latched, its reading judged no more");
+}
+
+void the_window_is_consecutive_ticks_over_the_limit() {
+    Suit l;
+    Clock k;
+    (void)fly(l, state_at(50.0), kUp * hover_n(), 100, k);
+    std::uint64_t mask = 0;
+    for (int i = 0; i < 30; ++i) {
+        mask |= misread(l, i % 3 == 2 ? 0.0 : 200.0, k).thruster_fault_mask;
+    }
+    for (int i = 0; i < 30; ++i) {
+        mask |= misread(l, 59.0, k).thruster_fault_mask;
+    }
+    check(mask == 0U, "two ticks of three, or just under the limit for thirty: healthy");
+}
+
+// Lock 2: a stalled clock counts nothing toward the window, nor clears it.
+void a_stalled_clock_counts_nothing() {
+    Suit l;
+    Clock k;
+    (void)fly(l, state_at(50.0), kUp * hover_n(), 100, k);
+    (void)misread(l, 200.0, k);
+    (void)misread(l, 200.0, k);
+    for (int i = 0; i < 10; ++i) {
+        const auto stalled = misread(l, i % 2 == 0 ? 200.0 : 0.0, k, true);
+        check(has(stalled, EXOSUIT_LIMIT_CLOCK) && stalled.thruster_fault_mask == 0U, "stalled: nobody is masked");
+    }
+    check(misread(l, 200.0, k).thruster_fault_mask == 1U, "the third tick that counts masks");
+}
+
+void a_window_under_a_tick_masks_at_once() {
+    exosuit::SafetyLimiter::Arming a = exosuit::test::arming();
+    a.envelope.thruster_fault_window_s = 1e-4;
+    Suit l(a);
+    Clock k;
+    (void)fly(l, state_at(50.0), kUp * hover_n(), 100, k);
+    check(misread(l, 200.0, k).thruster_fault_mask == 1U, "one bad tick is the window");
+}
+
+// A reset believes the health flags, not a thruster that still lies: it is caught again, after a whole new window.
+void a_reset_starts_a_new_window() {
+    Suit l;
+    Clock k;
+    (void)fly(l, state_at(50.0), kUp * hover_n(), 100, k);
+    (void)misread(l, 200.0, k);
+    (void)misread(l, 200.0, k);
+    l.request_estop();
+    (void)fly(l, state_at(50.0), kUp * hover_n(), 1, k);
+    check(l.reset_estop(state_at(50.0)), "reset");
+    const auto first = misread(l, 2000.0, k);  // more than it can make: off the band even when that starts from the reading
+    check(first.thruster_residual_n > 1000.0 && first.thruster_fault_mask == 0U, "no count is left to trip on");
+    check(misread(l, 2000.0, k).thruster_fault_mask == 0U, "counted from zero");
+    check(misread(l, 2000.0, k).thruster_fault_mask == 1U, "and caught again");
+}
+
+// The window is a whole number of ticks, to the tick, whatever it is set to.
+void the_window_ends_on_its_tick() {
+    for (const int ticks : {1, 2, 3, 4, 7, 64}) {
+        exosuit::SafetyLimiter::Arming a = exosuit::test::arming();
+        a.envelope.thruster_fault_window_s = 0.01 * ticks;
+        Suit l(a);
         Clock k;
         (void)fly(l, state_at(50.0), kUp * hover_n(), 100, k);
-        exosuit_suit_state s = l.echoed(state_at(50.0));
-        slot_state(s.thrusters, 0).measured_thrust_n = c.measured;
-        const auto out = raw(l, s, kUp * hover_n(), k);
-        check(out.thruster_fault_mask == c.mask && out.mode == EXOSUIT_MODE_NOMINAL, c.what);
+        int masked_on = 0;
+        for (int i = 1; i <= ticks + 1 && masked_on == 0; ++i) {
+            masked_on = misread(l, 200.0, k).thruster_fault_mask != 0U ? i : 0;
+        }
+        check(masked_on == ticks, "masked on the window's last tick, not one sooner or later");
+    }
+}
+
+// Two at once share a tick; staggered, each has its own count.
+void two_wrong_readings_mask_two() {
+    Suit both;
+    Clock k;
+    (void)fly(both, state_at(50.0), kUp * hover_n(), 100, k);
+    (void)misread(both, 200.0, k, false, 9U);
+    check(misread(both, 200.0, k, false, 9U).thruster_fault_mask == 0U, "two ticks: neither");
+    check(misread(both, 200.0, k, false, 9U).thruster_fault_mask == 9U, "boot_l and palm_r together on the third");
+    Suit late;
+    Clock c;
+    (void)fly(late, state_at(50.0), kUp * hover_n(), 100, c);
+    (void)misread(late, 200.0, c, false, 1U);
+    (void)misread(late, 200.0, c, false, 5U);
+    check(misread(late, 200.0, c, false, 5U).thruster_fault_mask == 1U, "boot_l first");
+    check(misread(late, 200.0, c, false, 5U).thruster_fault_mask == 5U, "palm_l a tick later, on its own third");
+}
+
+// A reading that is not a number stops the suit before any band sees it: after a reset the suit flies as one that never had it.
+void a_non_finite_reading_poisons_nothing() {
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    for (const Vec3 bad : {Vec3{.x = nan, .y = 0.0, .z = 0.0}, Vec3{.x = 0.0, .y = inf, .z = 0.0}, Vec3{.x = 0.0, .y = 0.0, .z = -inf}}) {
+        Suit hit;
+        Suit twin;
+        Clock k;
+        Clock same;
+        (void)fly(hit, state_at(50.0), kUp * hover_n(), 100, k);
+        (void)fly(twin, state_at(50.0), kUp * hover_n(), 100, same);
+        (void)misread(hit, 200.0, k);
+        (void)misread(hit, 200.0, k);
+        exosuit_suit_state s = hit.echoed(state_at(50.0));
+        slot_state(s.thrusters, 1).measured_thrust_n = bad;
+        const auto out = raw(hit, s, kUp * hover_n(), k);
+        check(out.mode == EXOSUIT_MODE_STOPPED && has(out, EXOSUIT_LIMIT_INVALID_TELEMETRY) && out.thruster_fault_mask == 0U &&
+              out.thruster_residual_n == 0.0 && exosuit::norm(out.thrust_n) == 0.0, "stopped, nobody accused");
+        twin.request_estop();
+        (void)fly(twin, state_at(50.0), kUp * hover_n(), 1, same);
+        check(hit.reset_estop(state_at(50.0)) && twin.reset_estop(state_at(50.0)), "reset");
+        const auto a = fly(hit, state_at(50.0), kUp * hover_n(), 100, k);
+        const auto b = fly(twin, state_at(50.0), kUp * hover_n(), 100, same);
+        check(a.thruster_fault_mask == 0U && a.thruster_residual_n == b.thruster_residual_n && same_setpoints(a.applied, b.applied),
+              "and flies on as its twin does, to the bit");
     }
 }
 
@@ -209,6 +380,28 @@ exosuit_suit_state live_at(double altitude_m, std::uint64_t unhealthy_slots) {
         slot_state(s.thrusters, i).lever_m = slot_state(levers, i).lever_m;
     }
     return s;
+}
+
+// Lock 2: the band is what each thruster has had time to make, so with time standing still it must not move, lagged (LIVE) or
+// ideal (POINT_MASS).
+void a_stalled_clock_moves_no_band() {
+    for (const auto geometry : {EXOSUIT_THRUSTER_GEOMETRY_LIVE, EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS}) {
+        const bool live = geometry == EXOSUIT_THRUSTER_GEOMETRY_LIVE;
+        const exosuit_suit_state still = live ? live_at(50.0, 0U) : state_at(50.0);
+        Suit l(exosuit::test::arming(geometry));
+        Clock k;
+        exosuit_safety_status out{};
+        for (int i = 0; i < 3; ++i) {
+            out = raw(l, still, kUp * hover_n(), k);  // sensors that read zero while the suit spools up
+        }
+        const double before = out.thruster_residual_n;
+        for (int i = 0; i < 10; ++i) {
+            const exosuit_thrust_command c = command(++k.seq, kUp * hover_n());
+            out = l.evaluate_raw(still, &c, k.now);
+        }
+        check(before > 1.0 && std::abs(out.thruster_residual_n - before) < 1e-9, "ten stalled ticks: the same residual");
+        check(raw(l, still, kUp * hover_n(), k).thruster_residual_n > before + 1.0, "the next real tick moves it on");
+    }
 }
 
 // The least lift holding the moment reserve upright with `mask` out, solved apart from the limiter.
@@ -276,10 +469,13 @@ void reset_needs_every_thruster_healthy() {
     check(out.thruster_fault_mask == 0U && out.mode == EXOSUIT_MODE_NOMINAL, "mask and the land-now latch cleared");
 }
 
-// §4: with boot_l out the floor barrier plans on 1450 N, not 2000: falling at 8 m/s from 30 m it must brake sooner.
+// §4: with boot_l out the floor barrier plans on 1450 N, not 2000: falling at 8 m/s from 30 m it must brake sooner than a
+// suit that counts on all four. (Looking one fault ahead, step 5, the healthy one brakes sooner still: it has yet to notice.)
 void barrier_plans_on_the_real_authority() {
-    Suit healthy;
-    Suit faulted;
+    exosuit::SafetyLimiter::Arming counting_on_all = exosuit::test::arming();
+    counting_on_all.envelope.floor_barrier_single_fault_tolerant = false;
+    Suit healthy(counting_on_all);
+    Suit faulted(counting_on_all);
     Clock a;
     Clock b;
     const auto h = fly(healthy, state_at(30.0, -8.0), exosuit::kZero, 2, a);
@@ -367,7 +563,17 @@ int main() {
     hold_zeroes_a_new_mask_and_respects_tmin();
     hold_with_every_slot_masked_is_zero();
     near_unit_axes_are_renormalized();
-    excursions_clamp_or_mask();
+    an_odd_reading_changes_nothing();
+    a_reset_starts_from_the_readings();
+    a_wrong_reading_masks_after_the_window();
+    the_window_is_consecutive_ticks_over_the_limit();
+    a_stalled_clock_counts_nothing();
+    a_window_under_a_tick_masks_at_once();
+    a_reset_starts_a_new_window();
+    a_stalled_clock_moves_no_band();
+    the_window_ends_on_its_tick();
+    two_wrong_readings_mask_two();
+    a_non_finite_reading_poisons_nothing();
     lift_floor_tracks_the_live_reserve();
     boot_out_keeps_flying();
     both_boots_out_lands_now();

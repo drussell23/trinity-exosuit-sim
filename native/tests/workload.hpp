@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 
 namespace exosuit::test {
@@ -24,12 +25,24 @@ inline Vec3 limb_drift(std::size_t i, std::size_t k) noexcept {
     return Vec3{.x = std::sin(phase), .y = std::cos(phase), .z = std::sin(2.0 * phase)} * kLimbDriftM;
 }
 
-// The cold-fault cycle: healthy, boot_l out, healthy (after a reset), palm_l out, each kFaultPeriod ticks.
-inline exosuit_suit_state faulted(exosuit_suit_state s, std::size_t i) {
-    constexpr std::array<std::size_t, 4> kSlot{4, 0, 4, 2};  // 4: none
-    const std::size_t slot = kSlot[(i / kFaultPeriod) % kSlot.size()];
-    if (slot < kThrusterSlots) {
-        slot_state(s.thrusters, slot).healthy = false;
+// Which slots are out on tick i, kFaultPeriod ticks each, healthy (after a reset) between: boot_l, then palm_l; or two in
+// the same tick, each pair in turn (step 5: the detector can find two at once).
+enum class Faults : std::uint8_t { kNone, kSingle, kDouble };
+
+inline std::uint64_t fault_mask(std::size_t i, Faults faults) noexcept {
+    constexpr std::array<std::uint64_t, 4> kSingles{0U, 1U, 0U, 4U};
+    constexpr std::array<std::uint64_t, 12> kDoubles{0U, 3U, 0U, 12U, 0U, 5U, 0U, 9U, 0U, 6U, 0U, 10U};
+    const std::size_t cycle = i / kFaultPeriod;
+    switch (faults) {
+    case Faults::kSingle: return kSingles[cycle % kSingles.size()];
+    case Faults::kDouble: return kDoubles[cycle % kDoubles.size()];
+    default: return 0U;
+    }
+}
+
+inline exosuit_suit_state faulted(exosuit_suit_state s, std::size_t i, Faults faults) {
+    for (std::size_t k = 0; k < kThrusterSlots; ++k) {
+        slot_state(s.thrusters, k).healthy = (fault_mask(i, faults) & (std::uint64_t{1} << k)) == 0U;
     }
     return s;
 }
@@ -51,7 +64,7 @@ inline exosuit_suit_state workload_state(std::size_t i, exosuit_thruster_geometr
             t.neutral_axis = apply(r, t.neutral_axis);
         }
     }
-    return faulted(s, i);
+    return faulted(s, i, Faults::kSingle);
 }
 
 // Tick i's command: a lateral swing, thrust alternating near saturation and low, a slow heading drift.
@@ -96,8 +109,8 @@ inline exosuit_thrusters swing_thrusters(std::size_t i) noexcept {
 }
 
 // T2 and T3 (step4 §9.1): the workload's demand and rocking with the swing's thrusters, in the world; with
-// `faults`, the cold fault cycle as well.
-inline exosuit_suit_state swing_state(std::size_t i, bool faults) {
+// `faults`, a cold fault cycle as well.
+inline exosuit_suit_state swing_state(std::size_t i, Faults faults) {
     exosuit_suit_state s = workload_state(i, EXOSUIT_THRUSTER_GEOMETRY_LIVE);
     const Mat3 r = rotation_of(s.attitude);
     s.thrusters = swing_thrusters(i);
@@ -106,7 +119,21 @@ inline exosuit_suit_state swing_state(std::size_t i, bool faults) {
         t.lever_m = apply(r, t.lever_m);
         t.neutral_axis = apply(r, t.neutral_axis);
     }
-    return faults ? faulted(s, i) : s;
+    return faulted(s, i, faults);
+}
+
+// T4 (step5 §11): the swing and its faults on contact with the floor, still settling, so every solve has the lift limit...
+inline exosuit_suit_state landing_state(std::size_t i) {
+    exosuit_suit_state s = swing_state(i, Faults::kSingle);
+    s.on_ground = true;
+    s.position_m.y = 0.0;
+    s.velocity_mps.y = -0.2;
+    return s;
+}
+
+// ...and asked for most of the weight one tick, none the next.
+inline exosuit_thrust_command landing_command(std::size_t i) noexcept {
+    return command(i + 1, kUp * (i % 2 == 0 ? 0.995 * hover_n() : 0.0));
 }
 
 }  // namespace exosuit::test

@@ -29,6 +29,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace exosuit {
 
@@ -45,6 +46,9 @@ class Allocator {
     // The exact LPs at the request's own pose: no certificate, nothing kept. A land-now verdict is confirmed
     // with it (step4 §4.1: a deadband never manufactures one).
     [[nodiscard]] exosuit_authority_result exact_authority(const exosuit_authority_request &request) noexcept;
+    // The most vertical force the thrusters left by `request.mask` make with no torque and no horizontal force, exact at
+    // this pose and nothing kept: 0 if they cannot, nothing if the solve was refused or capped.
+    [[nodiscard]] std::optional<double> zero_torque_lift(const exosuit_authority_request &request) noexcept;
     // Solves `armed` under every mask once (arming): each mask's cache slot and warm sets start from it.
     void prime(exosuit_authority_request armed) noexcept;
 
@@ -111,7 +115,8 @@ class Allocator {
     exosuit_authority_request last_request_{};  // the previous call's, for the anchor extrapolation
     bool have_last_ = false;
     std::array<std::array<QpWarmStart, kAuthorityLps>, kMaskCount> lp_warm_{};  // per effective mask
-    std::size_t base_rows_ = 0;               // the thruster rows every stage shares
+    std::size_t base_rows_ = 0;               // the thruster rows, and a lift limit, every stage shares
+    std::uint64_t layout_ = 0;                // what those rows are, for the warm starts: the mask, and a bit for the limit
     // What a stage's regularization pulls toward: last tick's setpoints for stage 1 (less a share of the thrust that
     // cancels out, step4_palm_push.md §2), the stage before for
     // stages 2 and 3, so a later stage moves an earlier one's result (within its pin) only for its own
@@ -121,6 +126,7 @@ class Allocator {
     double vertical_band_ = 0.0;              // this tick's vertical pin (stage 3)
 
     [[nodiscard]] bool request_valid(const exosuit_allocation_request &request) const noexcept;
+    void build_base_rows(const exosuit_allocation_request &request) noexcept;
     QpVector run_stages(const exosuit_allocation_request &request, exosuit_allocation_result &out) noexcept;
     StageRun run_stage(std::size_t stage, const exosuit_allocation_request &request, const Wrench &pinned) noexcept;
     void stage_objective(std::size_t stage, const exosuit_allocation_request &request) noexcept;

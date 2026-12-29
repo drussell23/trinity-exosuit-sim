@@ -26,7 +26,7 @@ inline exosuit_flight_control_config flight_config() noexcept {
             .slew_thrust_floor_n = 10.0, .direction_epsilon_n = 0.5, .attitude_antipodal_trace = -0.999,
             .attitude_antipodal_error_floor = 1e-3, .attitude_log_series_angle_rad = 1e-4,
             .attitude_min_principal_inertia_kgm2 = 0.5, .attitude_inertia_triangle_tolerance = 1e-6,
-            .authority_regularization = 1e-5, .cone_reentry_margin_rad = 0.01, .telemetry_clamp_tolerance_n = 2.0,
+            .authority_regularization = 1e-5, .cone_reentry_margin_rad = 0.01,
             .unit_vector_tolerance = 1e-6, .attitude_min_phase_margin_deg = 40.0, .attitude_min_damping_ratio = 0.7,
             .verification_tolerance = 1e-7, .relative_torque_tolerance = 0.1, .torque_pin_floor_nm = 1e-3,
             .relative_vertical_tolerance = 0.1, .vertical_pin_floor_n = 1e-3, .authority_deadband_torque_nm = 15.0,
@@ -69,7 +69,7 @@ inline exosuit_thruster_setpoints hover_setpoints() noexcept {
 inline exosuit_allocation_request hover_request() noexcept {
     return {.thrusters = thrusters(), .actual = hover_setpoints(), .previous = hover_setpoints(),
             .force_n = kUp * kWeightN, .torque_nm = kZero, .attitude = {.w = 1.0, .x = 0.0, .y = 0.0, .z = 0.0},
-            .up = kUp, .dt_s = kControlDt, .mask = 0,
+            .up = kUp, .dt_s = kControlDt, .mask = 0, .lift_limited = false, .lift_limit_n = 0.0,
     };
 }
 

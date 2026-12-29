@@ -44,15 +44,16 @@ In order, each tick:
 
 8. **Allocation (step 3, `docs/specs/step3_limiter_pipeline.md`).** The tick ends in
    four thruster setpoints, not one vector. Thruster telemetry is conditioned first
-   (near-unit axes renormalized, small over-T_max readings clamped, gross excursions
-   latch that slot's fault). The vertical authority A_v is solved with the healthy
+   (near-unit axes renormalized; each reading taken inside the band of thrust its
+   thruster could be making, so sensor noise never reaches the allocator: step 5a). The vertical authority A_v is solved with the healthy
    thrusters in the upright body frame, and the barriers plan with it: a failed boot
    starts braking higher. A_v below the weight plus reserve means land now. It is
    cached per fault mask (16 slots, filled at arming): an unchanged geometry costs no
    LP, and a changed one is solved warm from that mask's own active sets. In
    `LIVE` geometry the attitude loop turns the net force into R_d and τ_d. The
    prioritized allocator then places them on the thrusters, and every setpoint is
-   verified exactly (cones, bounds, slew, the net force) before it leaves. A solver
+   verified exactly (cones, bounds, slew, the net force) before it leaves. On the floor, unless
+   asked to climb, balancing may not add lift (step 5 §11.1). A solver
    failure or a failed check latches the **hold** (S7): last verified directions,
    one scale ramping within slew to the failsafe demand. `POINT_MASS` geometry
    (sim3d until step 4) has zero levers, and the thrusters ride the ideal body.
@@ -76,11 +77,17 @@ verdict, limits bitmask and mode:
 
 - **`applied`, `torque_nm`, `thruster_fault_mask`, `vertical_authority_n`** (step 3):
   each thruster's verified setpoint, the torque they make about the centre of mass,
-  the latched thruster faults, and the A_v the barriers planned with.
+  the latched thruster faults, and A_v, the lift they can hold and brake with. Until a thruster fails, the floor
+  barrier plans with less: what the worst survivable fault would leave (step 5).
+- **`thruster_residual_n`** (step 5): the most any unmasked thruster's reading was from a
+  thrust it could be making. Over `thruster_fault_residual_n` for `thruster_fault_window_s`,
+  that thruster is masked.
 
 `evaluate()` allocates nothing, takes no lock and throws nothing; the release
 build measures it on thread CPU (`timing_test`: 300 µs at p99.9 with cold fault
-ticks near saturation; screen-only paths 10 µs).
+ticks near saturation; screen-only paths 10 µs). The ticks a fault strikes on are
+also judged alone, each on the fastest of three rounds, so that one slow moment of
+the machine does not fail them and a slow tick still does.
 
 ## Bounds
 
@@ -101,7 +108,8 @@ compile time to be trivially copyable with standard layout, and the Python bindi
 refuses a library whose ABI major or any struct size differs from its own.
 
 ```bash
-cmake --preset release && cmake --build --preset release && ctest --preset release
+cmake --preset release && cmake --build --preset release && ctest --preset release -j 8 -LE timing
+ctest --preset release -L timing                 # the timing budget, alone
 python ../scripts/native_check.py               # all presets below, from clean
 python ../scripts/native_check.py tsan fuzz     # some of them
 ```
@@ -113,6 +121,15 @@ python ../scripts/native_check.py tsan fuzz     # some of them
 | `tsan` | the E-stop crosses threads without a data race |
 | `release` | the timing budget, optimised |
 | `fuzz` | libFuzzer on the limiter (output finite, within bounds and slew, STOPPED means 0) and on the envelope rules |
+
+The sanitizer presets build at `-O1` with whole stacks: about three times as fast as `-O0`. Not `-O2`, which may remove the
+undefined behaviour they look for. `-O1` has one gap of its own: a bad read whose value nothing uses is removed before
+AddressSanitizer can see it. `dev` stays at `-O0`.
+
+`native_check.py` runs tests side by side, one per logical core and never more than fit in `test_memory_share` of the memory.
+`timing_test` runs alone afterwards, and fuzzers one at a time. `closed_loop_test` is a list of cases (`tests/shards.hpp`)
+that CTest runs in as many parts as there are cores; `closed_loop_test.every_case_ran` then fails unless every case ran in
+exactly one part. Run by hand, the binary runs them all.
 
 Clang-tidy and libFuzzer come from Homebrew LLVM on macOS (`brew install llvm`).
 The structs in `include/exosuit/protocol_v1.h` are generated: edit

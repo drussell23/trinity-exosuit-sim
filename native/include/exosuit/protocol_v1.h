@@ -261,6 +261,8 @@ typedef struct exosuit_safety_envelope {
     double failsafe_rate_gain_per_s; /* field 15 */
     double max_touchdown_speed_m_s; /* field 16 */
     double min_moment_reserve_nm; /* field 17 */
+    double thruster_fault_residual_n; /* field 18 */
+    double thruster_fault_window_s; /* field 19 */
     double wow_max_speed_m_s; /* field 21 */
     double wow_cutback_thrust_fraction; /* field 22 */
     double wow_takeoff_thrust_fraction; /* field 23 */
@@ -268,6 +270,9 @@ typedef struct exosuit_safety_envelope {
     double wow_drop_speed_m_s; /* field 25 */
     double wow_window_s; /* field 26 */
     double wow_min_contact_fraction; /* field 27 */
+    double thruster_fault_lag_tolerance; /* field 28 */
+    bool floor_barrier_single_fault_tolerant; /* field 29 */
+    double fault_lift_rise_n_per_s; /* field 30 */
 } exosuit_safety_envelope;
 enum {
     EXOSUIT_SAFETY_ENVELOPE_MAX_THRUST_N_FIELD = 1,
@@ -287,6 +292,8 @@ enum {
     EXOSUIT_SAFETY_ENVELOPE_FAILSAFE_RATE_GAIN_PER_S_FIELD = 15,
     EXOSUIT_SAFETY_ENVELOPE_MAX_TOUCHDOWN_SPEED_M_S_FIELD = 16,
     EXOSUIT_SAFETY_ENVELOPE_MIN_MOMENT_RESERVE_NM_FIELD = 17,
+    EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_RESIDUAL_N_FIELD = 18,
+    EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_WINDOW_S_FIELD = 19,
     EXOSUIT_SAFETY_ENVELOPE_WOW_MAX_SPEED_M_S_FIELD = 21,
     EXOSUIT_SAFETY_ENVELOPE_WOW_CUTBACK_THRUST_FRACTION_FIELD = 22,
     EXOSUIT_SAFETY_ENVELOPE_WOW_TAKEOFF_THRUST_FRACTION_FIELD = 23,
@@ -294,7 +301,10 @@ enum {
     EXOSUIT_SAFETY_ENVELOPE_WOW_DROP_SPEED_M_S_FIELD = 25,
     EXOSUIT_SAFETY_ENVELOPE_WOW_WINDOW_S_FIELD = 26,
     EXOSUIT_SAFETY_ENVELOPE_WOW_MIN_CONTACT_FRACTION_FIELD = 27,
-    EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT = 24,
+    EXOSUIT_SAFETY_ENVELOPE_THRUSTER_FAULT_LAG_TOLERANCE_FIELD = 28,
+    EXOSUIT_SAFETY_ENVELOPE_FLOOR_BARRIER_SINGLE_FAULT_TOLERANT_FIELD = 29,
+    EXOSUIT_SAFETY_ENVELOPE_FAULT_LIFT_RISE_N_PER_S_FIELD = 30,
+    EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT = 29,
 };
 
 typedef struct exosuit_vehicle_params {
@@ -350,7 +360,6 @@ typedef struct exosuit_flight_control_config {
     double attitude_inertia_triangle_tolerance; /* field 16 */
     double authority_regularization; /* field 17 */
     double cone_reentry_margin_rad; /* field 18 */
-    double telemetry_clamp_tolerance_n; /* field 19 */
     double unit_vector_tolerance; /* field 20 */
     double attitude_min_phase_margin_deg; /* field 21 */
     double attitude_min_damping_ratio; /* field 22 */
@@ -389,7 +398,6 @@ enum {
     EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_INERTIA_TRIANGLE_TOLERANCE_FIELD = 16,
     EXOSUIT_FLIGHT_CONTROL_CONFIG_AUTHORITY_REGULARIZATION_FIELD = 17,
     EXOSUIT_FLIGHT_CONTROL_CONFIG_CONE_REENTRY_MARGIN_RAD_FIELD = 18,
-    EXOSUIT_FLIGHT_CONTROL_CONFIG_TELEMETRY_CLAMP_TOLERANCE_N_FIELD = 19,
     EXOSUIT_FLIGHT_CONTROL_CONFIG_UNIT_VECTOR_TOLERANCE_FIELD = 20,
     EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_MIN_PHASE_MARGIN_DEG_FIELD = 21,
     EXOSUIT_FLIGHT_CONTROL_CONFIG_ATTITUDE_MIN_DAMPING_RATIO_FIELD = 22,
@@ -408,7 +416,7 @@ enum {
     EXOSUIT_FLIGHT_CONTROL_CONFIG_AUTHORITY_MAX_EXTRAP_FRACTION_FIELD = 36,
     EXOSUIT_FLIGHT_CONTROL_CONFIG_AUTHORITY_REFRESH_LEAD_TICKS_FIELD = 37,
     EXOSUIT_FLIGHT_CONTROL_CONFIG_NULL_SPACE_DECAY_S_FIELD = 38,
-    EXOSUIT_FLIGHT_CONTROL_CONFIG_FIELD_COUNT = 37,
+    EXOSUIT_FLIGHT_CONTROL_CONFIG_FIELD_COUNT = 36,
 };
 
 typedef struct exosuit_allocation_request {
@@ -421,6 +429,8 @@ typedef struct exosuit_allocation_request {
     exosuit_vector3 up; /* field 7 */
     double dt_s; /* field 8 */
     uint64_t mask; /* field 9 */
+    bool lift_limited; /* field 10 */
+    double lift_limit_n; /* field 11 */
 } exosuit_allocation_request;
 enum {
     EXOSUIT_ALLOCATION_REQUEST_THRUSTERS_FIELD = 1,
@@ -432,7 +442,9 @@ enum {
     EXOSUIT_ALLOCATION_REQUEST_UP_FIELD = 7,
     EXOSUIT_ALLOCATION_REQUEST_DT_S_FIELD = 8,
     EXOSUIT_ALLOCATION_REQUEST_MASK_FIELD = 9,
-    EXOSUIT_ALLOCATION_REQUEST_FIELD_COUNT = 9,
+    EXOSUIT_ALLOCATION_REQUEST_LIFT_LIMITED_FIELD = 10,
+    EXOSUIT_ALLOCATION_REQUEST_LIFT_LIMIT_N_FIELD = 11,
+    EXOSUIT_ALLOCATION_REQUEST_FIELD_COUNT = 11,
 };
 
 typedef struct exosuit_allocation_result {
@@ -526,6 +538,7 @@ typedef struct exosuit_safety_status {
     uint64_t thruster_fault_mask; /* field 12 */
     double vertical_authority_n; /* field 13 */
     double authority_deadband_used_nm; /* field 14 */
+    double thruster_residual_n; /* field 15 */
 } exosuit_safety_status;
 enum {
     EXOSUIT_SAFETY_STATUS_THRUST_N_FIELD = 1,
@@ -542,7 +555,8 @@ enum {
     EXOSUIT_SAFETY_STATUS_THRUSTER_FAULT_MASK_FIELD = 12,
     EXOSUIT_SAFETY_STATUS_VERTICAL_AUTHORITY_N_FIELD = 13,
     EXOSUIT_SAFETY_STATUS_AUTHORITY_DEADBAND_USED_NM_FIELD = 14,
-    EXOSUIT_SAFETY_STATUS_FIELD_COUNT = 14,
+    EXOSUIT_SAFETY_STATUS_THRUSTER_RESIDUAL_N_FIELD = 15,
+    EXOSUIT_SAFETY_STATUS_FIELD_COUNT = 15,
 };
 
 /* Every [abi] struct, for layout checks across the ABI (X(type_name)). */

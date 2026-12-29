@@ -101,7 +101,7 @@ class LiveBody(Protocol):
     def state(self) -> BodyState: ...
     def live_thrusters(self, failed: frozenset = frozenset()) -> Any: ...
     def composite_inertia(self) -> np.ndarray: ...
-    def step_thrusters(self, applied: Any) -> BodyState: ...
+    def step_thrusters(self, applied: Any, fault_mask: int = 0) -> BodyState: ...
     def pose(self, targets: Mapping[str, float]) -> None: ...   # only a body with hinges is given a movement
 
 
@@ -147,7 +147,8 @@ class LiveLoop:
         status = self.limiter.evaluate(self._native_state(state, now_s), command, round(now_s * 1e9))
         if self._movement is not None:
             self.body.pose(self._movement.targets((self.ticks - self._began) * self.body.control_dt_s))
-        return Tick(self.body.step_thrusters(status.applied), status, None if command is None else command[1])
+        return Tick(self.body.step_thrusters(status.applied, status.thruster_fault_mask), status,
+                    None if command is None else command[1])
 
     def _native_state(self, state: BodyState, now_s: float) -> Any:
         health = dataclasses.replace(self.health, attitude=tuple(state.attitude),

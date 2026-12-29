@@ -70,7 +70,12 @@ endfunction()
 function(_exosuit_sanitizers target)
     _exosuit_sanitizer_flags(flags)
     if(flags)
-        target_compile_options(${target} PRIVATE ${flags} -fno-omit-frame-pointer -g)
+        # -O1: about three times as fast as -O0 with the stacks still whole. Not -O2, which may drop the undefined
+        # behaviour the checks are there to see. The dev preset stays at -O0.
+        if(NOT MSVC)
+            list(APPEND flags -O1 -g -fno-omit-frame-pointer -fno-optimize-sibling-calls)
+        endif()
+        target_compile_options(${target} PRIVATE ${flags})
         target_link_options(${target} PRIVATE ${flags})
     endif()
 endfunction()

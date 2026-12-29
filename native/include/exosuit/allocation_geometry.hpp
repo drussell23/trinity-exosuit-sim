@@ -192,6 +192,15 @@ void add_equality(QpProblem &p, const QpVector &row, double rhs) noexcept;
 // Every slot's cone facets and thrust bounds, then (with_slew) its axial and lateral slew rows.
 void add_thruster_rows(QpProblem &p, const Plant &plant, const AllocationSettings &s, bool with_slew) noexcept;
 
+// The least thrust one thruster can surely be told this tick: as far down as its window lets it go, along its held
+// direction, or along the nearest one inside the inscribed cone when the held one is in the gap between the cone and its
+// facets. Rule F1 puts that direction within one tick of gimbal turn, so the force meets every row of add_thruster_rows.
+[[nodiscard]] Vec3 least_force(const Slot &slot, const AllocationSettings &s) noexcept;
+
+// The lift limit a stage can always meet (step 5 §11): `limit_n`, but never under the lift of every thruster's
+// least_force, with vertical_tolerance_n over it so that point is inside the rows and not on their edge.
+[[nodiscard]] double reachable_lift_limit_n(const Plant &plant, const AllocationSettings &s, double limit_n) noexcept;
+
 // The scaled variables of the previous setpoints, for the regularization.
 [[nodiscard]] QpVector previous_vars(const Plant &plant) noexcept;
 

@@ -32,7 +32,7 @@ from .envelope import EnvelopeError, validate_envelope
 
 BUILD_ROOT = REPO_ROOT / "native" / "build"
 LIBRARY_ENV = "EXOSUIT_NATIVE_LIB"
-ABI_MAJOR = 7  # the native ABI this binding speaks: must equal EXOSUIT_FFI_ABI_MAJOR in native/include/exosuit/ffi.h
+ABI_MAJOR = 10  # the native ABI this binding speaks: must equal EXOSUIT_FFI_ABI_MAJOR in native/include/exosuit/ffi.h
 _LIBRARY_NAMES = {"darwin": "libexosuit_ffi.dylib", "win32": "exosuit_ffi.dll"}
 _SANITIZER_LINE = re.compile(r"^EXOSUIT_SANITIZER:\w+=(.*)$", re.MULTILINE)
 
@@ -156,6 +156,7 @@ class SafetyStatus:
     thruster_fault_mask: int
     vertical_authority_n: float
     authority_deadband_used_nm: float   # step 4c: epsilon against the authority's certificate; 0 on an exact solve
+    thruster_residual_n: float   # step 5b: the most any unmasked thruster's reading was off what it could be making
 
 
 _SLOTS = tuple(name for name, _ in STRUCTS["Thrusters"]._fields_)  # boot_l, boot_r, palm_l, palm_r
@@ -203,7 +204,8 @@ def _status(raw: ctypes.Structure) -> SafetyStatus:
                         Barrier(raw.braking_toward), float(raw.stopping_altitude_m), float(raw.braking_margin_m),
                         float(raw.clamped_thrust_delta_n), raw.applied,
                         np.array([raw.torque_nm.x, raw.torque_nm.y, raw.torque_nm.z]), int(raw.thruster_fault_mask),
-                        float(raw.vertical_authority_n), float(raw.authority_deadband_used_nm))
+                        float(raw.vertical_authority_n), float(raw.authority_deadband_used_nm),
+                        float(raw.thruster_residual_n))
 
 
 def _refusal(fault: EnvelopeFault) -> Exception:

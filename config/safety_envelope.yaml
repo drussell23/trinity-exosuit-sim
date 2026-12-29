@@ -17,6 +17,8 @@ min_battery_soc: 0.15
 max_temp_c: 85.0
 max_quaternion_norm_error: 0.01
 brake_authority_fraction: 0.8    # plan braking with 80% of the physical authority
+floor_barrier_single_fault_tolerant: true  # until a thruster fails, brake for the floor early enough that losing any one is survivable (step 5 Q-2)
+fault_lift_rise_n_per_s: 300.0   # the lift counted on after a fault, foreseen or real, rises at most this fast, and falls at once: it swings with the arms
 failsafe_descent_rate_m_s: 2.0
 failsafe_rate_gain_per_s: 1.5
 max_touchdown_speed_m_s: 0.5     # landing: sink rate the suit may meet the floor with
@@ -31,3 +33,10 @@ wow_cutback_thrust_fraction: 1.01   # arming needs the command's upward thrust u
 wow_takeoff_thrust_fraction: 1.05   # a command at or above this share of the weight releases at once
 wow_contact_gap_m: 0.02             # released (no contact) when the altitude rises this far above min_altitude_m
 wow_drop_speed_m_s: 0.30            # released (no contact) when sinking faster than this: dropped off an edge
+
+# Thruster faults (docs/specs/step5_thruster_faults.md): what each thruster may be making is followed as a band, since a
+# healthy one's lag is known only this well. The allocator reads the thrust sensors through that band, and a thruster whose
+# reading stays outside it is masked.
+thruster_fault_residual_n: 60.0     # a healthy thruster's reading is within this of what it makes; below it, no direction is read
+thruster_fault_window_s: 0.03       # a reading further off than that for this long masks its thruster (at most 64 control ticks)
+thruster_fault_lag_tolerance: 0.5   # a healthy thruster's time constant is within this share of its rating
