@@ -58,7 +58,8 @@ def test_the_shipped_models_agree(spec, envelope, world):
     assert parity_errors(world.model, spec, envelope, point_mass) == []
     # The compiled body's mass is the segments' sum in floating point (99.99999999999999 for 100.0).
     assert vehicle_params(world.model) == {"mass_kg": pytest.approx(spec["mass_kg"], rel=1e-12),
-                                           "gravity_m_s2": spec["gravity_m_s2"]}
+                                           "gravity_m_s2": spec["gravity_m_s2"],
+                                           "sole_heel_m": pytest.approx(0.081), "sole_toe_m": pytest.approx(0.247), "sole_side_m": pytest.approx(0.2855)}
     assert "<mujoco" in to_xml(spec)
 
 
@@ -95,6 +96,13 @@ DRIFTS = [
     ("jnt_axis", OBJ.mjOBJ_JOINT, "shin_r_x", 1, "joint shin_r_x axis"),
     ("actuator_gainprm", OBJ.mjOBJ_ACTUATOR, "thigh_l_x", 0, "servo thigh_l_x gains"),
     ("actuator_biasprm", OBJ.mjOBJ_ACTUATOR, "forearm_r_x", 2, "servo forearm_r_x gains"),
+    ("jnt_range", OBJ.mjOBJ_JOINT, "boot_l_x", 0, "joint boot_l_x range"),
+    ("actuator_gainprm", OBJ.mjOBJ_ACTUATOR, "boot_r_x", 0, "servo boot_r_x gains"),
+    ("dof_armature", OBJ.mjOBJ_JOINT, "boot_l_x", None, "joint boot_l_x drive inertia"),
+    ("dof_armature", OBJ.mjOBJ_JOINT, "shin_r_x", None, "joint shin_r_x drive inertia"),
+    ("actuator_forcerange", OBJ.mjOBJ_ACTUATOR, "boot_l_x", 1, "servo boot_l_x torque limit"),
+    ("actuator_forcelimited", OBJ.mjOBJ_ACTUATOR, "boot_r_x", None, "servo boot_r_x torque limit"),
+    ("actuator_forcelimited", OBJ.mjOBJ_ACTUATOR, "shin_l_x", None, "servo shin_l_x torque limit"),
     ("site_pos", OBJ.mjOBJ_SITE, "thruster_palm_l", 2, "thruster palm_l site"),
     ("site_quat", OBJ.mjOBJ_SITE, "thruster_boot_r", 1, "thruster boot_r site"),
 ]
@@ -104,9 +112,13 @@ DRIFTS = [
 def test_every_drift_in_the_compiled_model_is_named(spec, envelope, array, kind, name, column, fact):
     model = build_model(spec)
     row = mujoco.mj_name2id(model, kind, name)
+    if array == "dof_armature":
+        row = model.jnt_dofadr[row]
     values = getattr(model, array)
     step = 1 if np.issubdtype(values.dtype, np.integer) else 0.01
-    if column is None:
+    if values.dtype == bool:
+        values[row] = not values[row]
+    elif column is None:
         values[row] += step
     else:
         values[row, column] += step
@@ -125,6 +137,9 @@ def _segment(spec, name):
     (lambda s: _segment(s, "shin_l").__setitem__("limits_rad", [[1.0, 0.0]]), "low < high"),
     (lambda s: _segment(s, "head").__setitem__("box_m", {"size": [0.1, 0.1, 0.1], "centre": [0.0, 1.6, 0.0]}),
      "exactly one shape"),
+    (lambda s: _segment(s, "head").__setitem__("hold", dict(_segment(s, "boot_l")["hold"])), "nothing to hold"),
+    (lambda s: _segment(s, "boot_l")["hold"].pop("max_torque_nm"), "max_torque_nm"),
+    (lambda s: _segment(s, "boot_l")["hold"].__setitem__("max_torque_nm", 0.0), "max_torque_nm"),
     (lambda s: _segment(s, "head").__setitem__("parent", None), "free joint"),
     (lambda s: _segment(s, "boot_l").__setitem__("to", "toe_l"), "unknown joint"),
     (lambda s: s["thrusters"][0].__setitem__("axis", [0.0, 2.0, 0.0]), "unit vector"),

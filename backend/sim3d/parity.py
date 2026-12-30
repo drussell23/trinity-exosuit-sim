@@ -6,8 +6,8 @@ config/suit_spec.yaml and the envelope (the floor is the ground). Every segment
 body's mass, centre of mass and inertia tensor are derived here from the spec's
 shapes by exact formulas (capsule, box, sphere; parallel axes), not read back from
 MuJoCo, so a drawn mesh that weighed anything, or a shape that drifted, shows. So
-are each body's origin, each collision shape, each hinge (axis, range, body), each
-servo's gains, each thruster's site, the contact settings, gravity and the step.
+are each body's origin, each collision shape, each hinge (axis, range, body, drive inertia), each
+servo's gains and torque limit, each thruster's site, the contact settings, gravity and the step.
 The limiter's VehicleParams are read from the compiled model, and a point-mass model
 flown alongside must match too. Every disagreement is listed; any one raises
 ParityError before arming.
@@ -24,7 +24,7 @@ from .. import skeleton
 from .frames import from_mujoco, to_mujoco
 from .bluff_body import VIEW_AXES
 from .world import composite_inertia
-from .model import BODY_AXES, FLOOR_CONTACT, FLOOR_GEOM, HINGE_AXES, INTEGRATORS, SUIT_BODY, SUIT_CONTACT, body_name, origins, thruster_site
+from .model import BODY_AXES, FLOOR_CONTACT, FLOOR_GEOM, HINGE_AXES, INTEGRATORS, SUIT_BODY, SUIT_CONTACT, body_name, ground_site, origins, thruster_site
 
 Facts = dict[str, Any]
 EXACT = (1e-12, 1e-12)   # (relative, absolute): the model that flies is the spec to rounding error
@@ -41,10 +41,27 @@ def _find(model: mujoco.MjModel, kind: mujoco.mjtObj, name: str) -> int:
     return index
 
 
+def _sole_edges(model: mujoco.MjModel) -> dict[str, float]:
+    """How far the soles reach at the rest pose from the suit's position, its ground sites' middle (only the boots are boxes)."""
+    rest = mujoco.MjData(model)
+    mujoco.mj_forward(model, rest)
+    boxes = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX
+             and int(model.geom_contype[g]) == SUIT_CONTACT["contype"] and int(model.geom_conaffinity[g]) == SUIT_CONTACT["conaffinity"]]
+    if not boxes:
+        raise ParityError("compiled model has no boot to stand on")
+    middle = np.mean([rest.site_xpos[s] for s in range(model.nsite) if model.site(s).name.startswith(ground_site(""))], axis=0)
+
+    def reach(way: tuple[float, float, float]) -> float:
+        along = to_mujoco(way)
+        return float(max(along @ (rest.geom_xpos[g] - middle) + np.abs(along @ rest.geom_xmat[g].reshape(3, 3)) @ model.geom_size[g] for g in boxes))
+    return {"sole_heel_m": reach((0.0, 0.0, -1.0)), "sole_toe_m": reach((0.0, 0.0, 1.0)), "sole_side_m": reach((1.0, 0.0, 0.0))}
+
+
 def vehicle_params(model: mujoco.MjModel) -> dict[str, float]:
     """The limiter's VehicleParams, from the model that flies."""
     body = _find(model, mujoco.mjtObj.mjOBJ_BODY, SUIT_BODY)
-    return {"mass_kg": float(model.body_subtreemass[body]), "gravity_m_s2": float(-model.opt.gravity[2])}
+    return {"mass_kg": float(model.body_subtreemass[body]), "gravity_m_s2": float(-model.opt.gravity[2]),
+            **_sole_edges(model)}
 
 
 def _same(a: Any, b: Any, tolerance: tuple[float, float] = EXACT) -> bool:
@@ -168,11 +185,16 @@ def _hinges(segment: skeleton.Segment) -> Iterator[tuple[str, str, tuple[float, 
 
 
 def _spec_joint(segment: skeleton.Segment, spec: Mapping[str, Any]) -> Facts:
-    servo, facts = spec["skeleton"]["servo"], {}
+    servo, hold, facts = spec["skeleton"]["servo"], segment.hold, {}
+    gains = [servo["stiffness_nm_per_rad"], servo["damping_nms_per_rad"]]
+    if hold is not None:
+        gains = [hold.stiffness_nm_per_rad, hold.damping_nms_per_rad]
+    limit = [0.0] * 3 if hold is None else [1.0, -hold.max_torque_nm, hold.max_torque_nm]   # limited, low, high
     for name, axis, limits in _hinges(segment):
         facts |= {f"joint {name} axis": to_mujoco(BODY_AXES[axis]), f"joint {name} range": list(limits),
                   f"joint {name} body": body_name(segment),
-                  f"servo {name} gains": [servo["stiffness_nm_per_rad"], servo["damping_nms_per_rad"]]}
+                  f"joint {name} drive inertia": 0.0 if hold is None else hold.inertia_kg_m2,
+                  f"servo {name} gains": gains, f"servo {name} torque limit": limit}
     return facts
 
 
@@ -183,6 +205,8 @@ def _model_joint(model: mujoco.MjModel, segment: skeleton.Segment) -> Facts:
         gains = [model.actuator_gainprm[servo][0], -model.actuator_biasprm[servo][2]]
         facts |= {f"joint {name} axis": model.jnt_axis[joint], f"joint {name} range": model.jnt_range[joint],
                   f"joint {name} body": mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, model.jnt_bodyid[joint]),
+                  f"joint {name} drive inertia": model.dof_armature[model.jnt_dofadr[joint]],
+                  f"servo {name} torque limit": [model.actuator_forcelimited[servo], *model.actuator_forcerange[servo]],
                   f"servo {name} gains": gains if model.actuator_trnid[servo][0] == joint else "another joint's"}
     return facts
 

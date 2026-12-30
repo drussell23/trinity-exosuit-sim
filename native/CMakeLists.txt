@@ -44,6 +44,7 @@ add_library(exosuit_native STATIC
     src/flight_pipeline.cpp
     src/qp.cpp
     src/safety_limiter.cpp
+    src/stance_balance.cpp
     src/thrust_band.cpp
     src/verification.cpp
 )
@@ -51,7 +52,7 @@ add_library(exosuit_native STATIC
 # debug, a sanitizer and a release build compute the same bits (step 2 lock 4; step 3).
 if(NOT MSVC)
     set_source_files_properties(src/allocation_geometry.cpp src/allocator.cpp src/attitude.cpp src/authority.cpp
-        src/flight_pipeline.cpp src/qp.cpp src/safety_limiter.cpp src/thrust_band.cpp
+        src/flight_pipeline.cpp src/qp.cpp src/safety_limiter.cpp src/stance_balance.cpp src/thrust_band.cpp
         src/verification.cpp
         PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()

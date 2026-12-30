@@ -54,6 +54,7 @@ class Flight:
         dt, out = self.world.control_dt_s, self.record
         for _ in range(round(seconds / dt)):
             tick = self.loop.tick(self.pilot.thrust(self.world.state(), dt), self.pilot.heading(dt))
+            self.pilot.observe(tick.status)
             out.setpoints_n.append([getattr(tick.status.applied, name).thrust_n for name in SLOTS])
             out.path_m.append(tick.state.position_m)
             out.modes.add(tick.status.mode)

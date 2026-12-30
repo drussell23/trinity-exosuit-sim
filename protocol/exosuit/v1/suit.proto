@@ -141,6 +141,25 @@ message SafetyEnvelope {
   double fallen_quiet_s = 31;              // while tilted out: idle thrust and no torque this long after the last contact
   double fallen_window_s = 32;             // tilted out on every tick of this long (at most 64 control ticks)...
   double fallen_min_contact_fraction = 33; // ...with contact on this share of them: thrust off until reset upright
+  // The ankles and the standing balance (docs/specs/standing_balance.md). The YAML keeps these in sections `ankle:` and
+  // `balance:`, without the prefix.
+  double ankle_trim_below_m = 34;          // in the air under this height the locked ankles turn the soles level; above, to neutral
+  double ankle_trim_rate_rad_s = 35;       // ...this fast
+  double ankle_trim_limit_rad = 36;        // ...at most this far from neutral
+  double balance_release_thrust_share = 37;       // the ankles are released under this share of the weight in thrust...
+  double balance_relock_thrust_share = 38;        // ...and lock again over this one (more than the release's)
+  double balance_release_contact_debounce_s = 39; // ...after this long of unbroken contact (at most 64 control ticks)
+  double balance_release_max_vz_m_s = 40;         // ...slower than this up or down...
+  double balance_relock_max_vz_m_s = 41;          // ...and lock again over this one (more than the release's)
+  double balance_release_handover_s = 42;  // the lock's torque fades into the balance's over this long
+  double balance_capture_gain = 43;        // the sole's pressure is this many times further from the target than the capture point is
+  double balance_heel_margin_m = 44;       // the pressure stays this far inside the heel...
+  double balance_toe_margin_m = 45;        // ...and the toe
+  double balance_target_lean_rad = 46;     // standing calmly, the torso is brought to this lean (forward positive)...
+  double balance_trim_rate_per_s = 47;     // ...by moving the point it stands over this fast...
+  double balance_trim_max_m = 48;          // ...at most this far...
+  double balance_trim_max_lean_rad = 49;   // ...and only while it leans less than this off that target...
+  double balance_trim_max_pitch_rate_rad_s = 50;  // ...and turns slower than this
 }
 
 // [abi] Vehicle properties the limiter needs to turn thrust into acceleration.
@@ -148,6 +167,55 @@ message SafetyEnvelope {
 message VehicleParams {
   double mass_kg = 1;
   double gravity_m_s2 = 2;
+  // The soles' edges, measured flat from the suit's position (the middle between the ankles, on the floor): what a tilted suit stands
+  // on, and what the balance pushes inside. All 0 only for a point mass, which has none.
+  double sole_heel_m = 3;     // back
+  double sole_toe_m = 4;      // front
+  double sole_side_m = 5;     // the outer edge, either side
+}
+
+// ---------------------------------------------------------------------------
+// Standing balance (docs/specs/standing_balance.md): the suit's own ankle drives, a unit beside the limiter.
+// ---------------------------------------------------------------------------
+
+// [abi] The ankles' drive and the pilot as weighed, given when the balance is created. Fore and aft from the ankle joints, forward positive.
+message StanceParams {
+  double centre_ahead_m = 1;        // the weighed centre of mass at the rest pose
+  double max_torque_nm = 2;         // the most one ankle's drive makes
+  double min_angle_rad = 3;         // the joint's stops
+  double max_angle_rad = 4;
+  double max_lock_torque_nm = 5;    // the most its lock carries: what it may hand over, whatever a sensor says
+}
+
+// [abi] One ankle as measured.
+message AnkleState {
+  Vector3 position_m = 1;      // the joint, world
+  double angle_rad = 2;        // toes up negative, 0 at the rest pose
+  double sole_pitch_rad = 3;   // the sole from level, the same way
+  double torque_nm = 4;        // what the lock or the drive carries now
+}
+
+// [abi] What the balance reads besides SuitState and the limiter's SafetyStatus of this tick.
+message StanceState {
+  Vector3 centre_of_mass_m = 1;      // world, as the weigh-in places it
+  Vector3 centre_velocity_mps = 2;
+  AnkleState ankle_l = 3;
+  AnkleState ankle_r = 4;
+}
+
+// [abi] What one ankle is told: the angle to hold while locked, the torque to make while released.
+message AnkleCommand {
+  double angle_rad = 1;
+  double torque_nm = 2;
+}
+
+// [abi] No command at all (no power, no computer) means locked where it is.
+message StanceCommand {
+  bool released = 1;           // false: both ankles locked at their angles
+  AnkleCommand ankle_l = 2;
+  AnkleCommand ankle_r = 3;
+  double capture_point_m = 4;  // where the weight is heading, ahead of the ankles (0 while locked)
+  double trim_m = 5;           // how far the point it stands over has moved from the weighed centre
 }
 
 // ---------------------------------------------------------------------------

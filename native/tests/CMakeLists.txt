@@ -1,7 +1,7 @@
 # native/tests -- one CTest executable per suite, each under the same guardrails
 # (warnings, hardening, sanitizer) as the code it tests.
 foreach(suite IN ITEMS envelope_test limiter_test ffi_test alloc_test estop_thread_test allocator_test authority_test attitude_test
-                       pipeline_test ground_idle_test fallen_test thrust_band_test fault_floor_test lift_limit_test)
+                       pipeline_test ground_idle_test fallen_test thrust_band_test fault_floor_test lift_limit_test stance_balance_test)
     add_executable(${suite} ${suite}.cpp)
     exosuit_guardrails(${suite})
     target_link_libraries(${suite} PRIVATE exosuit_native exosuit_ffi)

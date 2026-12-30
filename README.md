@@ -29,12 +29,14 @@ pilot or AI brain ──goals──▶ controller (Python) ──thrust request�
   answer and descends.
 - **A failed thruster is noticed and shut off.** Each one's thrust reading is checked against what it should be making, and until
   one fails the floor barrier brakes early enough to lose any of the four.
+- **A landed suit balances itself.** With its thrusters idle, powered ankles push against the floor to keep it upright. In the air
+  they are locked.
 - **The model is checked too.** The MuJoCo plant is compared with an independent C++ reference plant, and the
   simulation refuses to arm if its physics drifts from the spec.
 
 ## Results
 
-Measured in simulation on 2026-12-26 to 29, on an Apple M1 development Mac.
+Measured in simulation on 2026-12-26 to 30, on an Apple M1 development Mac.
 
 | Check | Result |
 |---|---|
@@ -42,7 +44,10 @@ Measured in simulation on 2026-12-26 to 29, on an Apple M1 development Mac.
 | 24 landings that start too low and too slow-slewing for any soft landing | fastest 1.533 m/s, where the best any thrust could do is 1.532 |
 | 432 landings, idealized point-mass thrust | all pass |
 | 288 landings in which a boot thruster dies 0.3 to 4 m up | all under the 1.5 m/s bound; worst touchdown 1.37 m/s |
-| 80 touchdowns that end in a fall | the suit switches itself off every time and none rises over 2 cm; before this rule, up to 28.5 m |
+| 80 touchdowns that end in a fall, before the ankles were added | the suit switched itself off every time and none rose over 2 cm; before this rule, up to 28.5 m |
+| 200 random flights that lose a thruster, pilot weighed exactly | all land at 0.497 m/s or less and stay standing |
+| The same 200, pilot weighed wrong (3 % mass, 0.5 cm balance) | nobody falls; 4 land just over the 0.5 m/s limit, at up to 0.512 |
+| The same 200, weighed wrong, with sensor noise and 20 ms of delay | **3 fail**: 1 falls, and touchdowns reach 0.97 m/s |
 | Limiter tick where a thruster dies | under 240 µs in 20 runs, each tick the fastest of three tries (budget 300 µs) |
 | Limiter tick, 99.9th percentile over every tick | under 218 µs in the same 20 runs, also the fastest of three |
 | Fuzzing, five minutes each | limiter 18,201 runs, allocator 64,700, no failure |
@@ -100,11 +105,16 @@ node --test frontend/web/tests/*.test.js
 
 - The simulation is only as good as its assumptions; there is no hardware data to calibrate it.
 - Other work on the same machine can push a tick over budget, and it has not been tried on an embedded processor.
-- Nothing balances a standing suit. One that lands leaning too far falls over and switches itself off
-  ([spec](docs/specs/step5_fallen_suit.md)). That needs floor contact sensed all over the body: with the boots alone it never
+- A boot jet lost or shut off in the last 25 cm of a descent can land too hard: up to about 1.04 m/s for a 120 kg suit. This is
+  behind the two worst flights above, and is being worked on.
+- The ankles hold a shove of about 0.3 m/s ([spec](docs/specs/standing_balance.md)). Past that, or landing at a lean of about 17
+  degrees, the suit falls over and switches itself off.
+- A suit tipped that far whose controller keeps asking for most of its weight in thrust can skip along the floor. Three tests
+  cover this and are marked as expected failures.
+- The [fallen-suit rule](docs/specs/step5_fallen_suit.md) needs floor contact sensed all over the body: with the boots alone it never
   triggers, and a sensor stuck on can switch off a steeply banked suit in the air.
 - The live stream still flies the simplified point-mass suit, so it refuses AI brains for now; viewers can watch.
-- Thruster faults are tested in chosen cases so far; randomized fault flights come after that.
+- The 200 random fault flights above are not part of the test suite yet; the tests here cover chosen cases.
 - Power and energy storage are not solved. The proposed battery would hold a hover for only seconds.
 
 ## Licence

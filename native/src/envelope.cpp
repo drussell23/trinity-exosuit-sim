@@ -39,6 +39,7 @@ constexpr Range kAny{.lo = -kInf, .hi = kInf, .lo_open = true, .hi_open = true};
 constexpr Range kPositive{.lo = 0.0, .hi = kInf, .lo_open = true, .hi_open = true};
 constexpr Range kNonNegative{.lo = 0.0, .hi = kInf, .lo_open = false, .hi_open = true};
 constexpr Range kTilt{.lo = 0.0, .hi = std::numbers::pi / 2.0, .lo_open = true, .hi_open = true};
+constexpr Range kLean{.lo = -std::numbers::pi / 2.0, .hi = std::numbers::pi / 2.0, .lo_open = true, .hi_open = true};
 constexpr Range kFractionBelowOne{.lo = 0.0, .hi = 1.0, .lo_open = false, .hi_open = true};
 constexpr Range kOpenUnit{.lo = 0.0, .hi = 1.0, .lo_open = true, .hi_open = true};
 constexpr Range kShare{.lo = 0.0, .hi = 1.0, .lo_open = true, .hi_open = false};
@@ -88,6 +89,23 @@ constexpr auto kEnvelopeRules = std::to_array<EnvelopeRule>({
     {.field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_QUIET_S_FIELD, .member = &E::fallen_quiet_s, .range = kPositive},
     {.field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD, .member = &E::fallen_window_s, .range = kPositive},
     {.field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD, .member = &E::fallen_min_contact_fraction, .range = kShare},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_BELOW_M_FIELD, .member = &E::ankle_trim_below_m, .range = kNonNegative},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_RATE_RAD_S_FIELD, .member = &E::ankle_trim_rate_rad_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_LIMIT_RAD_FIELD, .member = &E::ankle_trim_limit_rad, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_THRUST_SHARE_FIELD, .member = &E::balance_release_thrust_share, .range = kShare},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_THRUST_SHARE_FIELD, .member = &E::balance_relock_thrust_share, .range = kShare},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_CONTACT_DEBOUNCE_S_FIELD, .member = &E::balance_release_contact_debounce_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_MAX_VZ_M_S_FIELD, .member = &E::balance_release_max_vz_m_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_MAX_VZ_M_S_FIELD, .member = &E::balance_relock_max_vz_m_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_HANDOVER_S_FIELD, .member = &E::balance_release_handover_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_CAPTURE_GAIN_FIELD, .member = &E::balance_capture_gain, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_HEEL_MARGIN_M_FIELD, .member = &E::balance_heel_margin_m, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TOE_MARGIN_M_FIELD, .member = &E::balance_toe_margin_m, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TARGET_LEAN_RAD_FIELD, .member = &E::balance_target_lean_rad, .range = kLean},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_RATE_PER_S_FIELD, .member = &E::balance_trim_rate_per_s, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_M_FIELD, .member = &E::balance_trim_max_m, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_LEAN_RAD_FIELD, .member = &E::balance_trim_max_lean_rad, .range = kPositive},
+    {.field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_PITCH_RATE_RAD_S_FIELD, .member = &E::balance_trim_max_pitch_rate_rad_s, .range = kPositive},
 });
 constexpr std::size_t kEnvelopeSwitches = 1;  // floor_barrier_single_fault_tolerant: a bool has no range
 static_assert(kEnvelopeRules.size() + kEnvelopeSwitches == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT),
@@ -108,14 +126,31 @@ exosuit_envelope_fault check_fields(const E &envelope) noexcept {
     return kNoFault;
 }
 
-exosuit_envelope_fault check_vehicle(const exosuit_vehicle_params &vehicle) noexcept {
-    if (!holds(kPositive, vehicle.mass_kg)) {
-        return {.message = EXOSUIT_FAULT_VEHICLE, .field = EXOSUIT_VEHICLE_PARAMS_MASS_KG_FIELD};
+constexpr exosuit_envelope_fault vehicle_fault(std::int32_t field) noexcept {
+    return {.message = EXOSUIT_FAULT_VEHICLE, .field = field};
+}
+
+exosuit_envelope_fault check_soles(const exosuit_vehicle_params &vehicle, const Range &range) noexcept {
+    if (!holds(range, vehicle.sole_heel_m)) {
+        return vehicle_fault(EXOSUIT_VEHICLE_PARAMS_SOLE_HEEL_M_FIELD);
     }
-    if (!holds(kPositive, vehicle.gravity_m_s2)) {
-        return {.message = EXOSUIT_FAULT_VEHICLE, .field = EXOSUIT_VEHICLE_PARAMS_GRAVITY_M_S2_FIELD};
+    if (!holds(range, vehicle.sole_toe_m)) {
+        return vehicle_fault(EXOSUIT_VEHICLE_PARAMS_SOLE_TOE_M_FIELD);
+    }
+    if (!holds(range, vehicle.sole_side_m)) {
+        return vehicle_fault(EXOSUIT_VEHICLE_PARAMS_SOLE_SIDE_M_FIELD);
     }
     return kNoFault;
+}
+
+exosuit_envelope_fault check_vehicle(const exosuit_vehicle_params &vehicle) noexcept {
+    if (!holds(kPositive, vehicle.mass_kg)) {
+        return vehicle_fault(EXOSUIT_VEHICLE_PARAMS_MASS_KG_FIELD);
+    }
+    if (!holds(kPositive, vehicle.gravity_m_s2)) {
+        return vehicle_fault(EXOSUIT_VEHICLE_PARAMS_GRAVITY_M_S2_FIELD);
+    }
+    return check_soles(vehicle, kNonNegative);
 }
 
 // Pairs must be ordered, and the thrust bounds must let the vehicle both climb
@@ -158,6 +193,52 @@ exosuit_envelope_fault check_ground_idle(const E &envelope, const exosuit_vehicl
     }
     if (!(envelope.wow_drop_speed_m_s <= envelope.max_descent_rate_m_s)) {
         return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_WOW_DROP_SPEED_M_S_FIELD);
+    }
+    return kNoFault;
+}
+
+// The standing balance (docs/specs/standing_balance.md): locking again takes more than releasing did, so nothing near either
+// limit makes the lock chatter, and the lean it is brought to is itself one the trim may act at.
+exosuit_envelope_fault check_balance(const E &envelope) noexcept {
+    if (!(envelope.balance_release_thrust_share < envelope.balance_relock_thrust_share)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_THRUST_SHARE_FIELD);
+    }
+    if (!(envelope.balance_release_max_vz_m_s < envelope.balance_relock_max_vz_m_s)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_MAX_VZ_M_S_FIELD);
+    }
+    if (!(std::abs(envelope.balance_target_lean_rad) + envelope.balance_trim_max_lean_rad < envelope.max_tilt_rad)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_LEAN_RAD_FIELD);
+    }
+    return kNoFault;
+}
+
+constexpr exosuit_envelope_fault stance_fault(std::int32_t field) noexcept {
+    return {.message = EXOSUIT_FAULT_STANCE, .field = field};
+}
+
+exosuit_envelope_fault check_feet(const E &envelope, const exosuit_vehicle_params &vehicle, const exosuit_stance_params &p) noexcept {
+    if (vehicle.sole_heel_m <= envelope.balance_heel_margin_m) {
+        return vehicle_fault(EXOSUIT_VEHICLE_PARAMS_SOLE_HEEL_M_FIELD);
+    }
+    if (vehicle.sole_toe_m <= envelope.balance_toe_margin_m) {
+        return vehicle_fault(EXOSUIT_VEHICLE_PARAMS_SOLE_TOE_M_FIELD);
+    }
+    const Range over_the_sole{.lo = envelope.balance_heel_margin_m - vehicle.sole_heel_m,
+                              .hi = vehicle.sole_toe_m - envelope.balance_toe_margin_m, .lo_open = true, .hi_open = true,};
+    if (!holds(over_the_sole, p.centre_ahead_m)) {
+        return stance_fault(EXOSUIT_STANCE_PARAMS_CENTRE_AHEAD_M_FIELD);
+    }
+    if (!holds(kPositive, p.max_torque_nm)) {
+        return stance_fault(EXOSUIT_STANCE_PARAMS_MAX_TORQUE_NM_FIELD);
+    }
+    if (!std::isfinite(p.max_lock_torque_nm) || p.max_lock_torque_nm < p.max_torque_nm) {
+        return stance_fault(EXOSUIT_STANCE_PARAMS_MAX_LOCK_TORQUE_NM_FIELD);
+    }
+    if (!std::isfinite(p.min_angle_rad) || p.min_angle_rad > -envelope.ankle_trim_limit_rad) {
+        return stance_fault(EXOSUIT_STANCE_PARAMS_MIN_ANGLE_RAD_FIELD);
+    }
+    if (!std::isfinite(p.max_angle_rad) || p.max_angle_rad < envelope.ankle_trim_limit_rad) {
+        return stance_fault(EXOSUIT_STANCE_PARAMS_MAX_ANGLE_RAD_FIELD);
     }
     return kNoFault;
 }
@@ -348,6 +429,9 @@ exosuit_envelope_fault check_windows(const E &envelope, double control_dt_s) noe
     if (envelope.fallen_window_s < control_dt_s || !window_fits(envelope.fallen_window_s, control_dt_s)) {
         return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD);
     }
+    if (!window_fits(envelope.balance_release_contact_debounce_s, control_dt_s)) {
+        return envelope_fault(EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_CONTACT_DEBOUNCE_S_FIELD);
+    }
     return kNoFault;
 }
 
@@ -406,6 +490,25 @@ exosuit_envelope_fault check_arming(const exosuit_safety_envelope &envelope, con
     if (fault.message == EXOSUIT_FAULT_NONE) {
         fault = check_geometry(envelope, thrusters, geometry);
     }
+    // A suit with a body stands on soles; without their edges no tilted touchdown would be near the floor.
+    if (fault.message == EXOSUIT_FAULT_NONE && geometry == EXOSUIT_THRUSTER_GEOMETRY_LIVE) {
+        fault = check_soles(vehicle, kPositive);
+    }
+    return fault;
+}
+
+exosuit_envelope_fault check_stance(const exosuit_safety_envelope &envelope, const exosuit_vehicle_params &vehicle,
+                                    const exosuit_stance_params &params, double control_dt_s) noexcept {
+    exosuit_envelope_fault fault = check_envelope(envelope, vehicle);
+    if (fault.message == EXOSUIT_FAULT_NONE && !holds(kPositive, control_dt_s)) {
+        fault = {.message = EXOSUIT_FAULT_CONTROL_PERIOD, .field = 0};
+    }
+    if (fault.message == EXOSUIT_FAULT_NONE) {
+        fault = check_windows(envelope, control_dt_s);
+    }
+    if (fault.message == EXOSUIT_FAULT_NONE) {
+        fault = check_feet(envelope, vehicle, params);
+    }
     return fault;
 }
 
@@ -420,6 +523,9 @@ exosuit_envelope_fault check_envelope(const exosuit_safety_envelope &envelope,
     }
     if (fault.message == EXOSUIT_FAULT_NONE) {
         fault = check_ground_idle(envelope, vehicle);
+    }
+    if (fault.message == EXOSUIT_FAULT_NONE) {
+        fault = check_balance(envelope);
     }
     return fault;
 }

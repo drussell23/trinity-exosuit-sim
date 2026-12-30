@@ -173,8 +173,12 @@ void check_ground_idle(const exosuit_safety_status &out, const exosuit_suit_stat
     if (!idle(out)) {
         return;
     }
-    require(out.mode == EXOSUIT_MODE_NOMINAL);
+    require(out.mode != EXOSUIT_MODE_STOPPED);
     require(s.on_ground || prev.idle);
+    if (out.mode != EXOSUIT_MODE_NOMINAL) {  // a failsafe idles only near the floor, however the contact sensor reads (C-5)
+        const double corner = std::hypot(a.vehicle.sole_side_m, std::max(a.vehicle.sole_heel_m, a.vehicle.sole_toe_m));
+        require(s.position_m.y - a.envelope.min_altitude_m <= a.envelope.wow_contact_gap_m + corner);
+    }
     if (out.thruster_fault_mask != prev.mask) {
         return;  // a newly masked slot drops to zero at once, by design
     }

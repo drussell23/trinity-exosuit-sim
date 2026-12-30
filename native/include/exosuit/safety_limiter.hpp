@@ -128,6 +128,10 @@ class SafetyLimiter {
     [[nodiscard]] Vec3 target(const exosuit_suit_state &state, std::uint64_t now_ns, Tick &tick) noexcept;
     [[nodiscard]] Vec3 ground_idle(const exosuit_suit_state &state, Vec3 wanted, Tick &tick) noexcept;
     void update_ground_idle(const exosuit_suit_state &state, double up_n) noexcept;
+    [[nodiscard]] Vec3 failsafe_target(const exosuit_suit_state &state, Tick &tick) noexcept;
+    void update_failsafe_idle(const exosuit_suit_state &state) noexcept;
+    void count_contact(bool settling, bool contact) noexcept;
+    [[nodiscard]] bool on_floor(const exosuit_suit_state &state) const noexcept;
     [[nodiscard]] bool asks_to_climb(double up_n) const noexcept;
     [[nodiscard]] bool left_floor(const exosuit_suit_state &state) const noexcept;
     void clear_ground_idle() noexcept;

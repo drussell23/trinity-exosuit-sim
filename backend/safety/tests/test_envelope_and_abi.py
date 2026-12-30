@@ -50,6 +50,15 @@ def test_malformed_envelope_never_reaches_the_limiter(tmp_path, change, message)
         load_envelope(write(tmp_path, values))
 
 
+def test_a_section_holds_the_fields_named_after_it(tmp_path):
+    flat = load_envelope()
+    split = {k: v for k, v in flat.items() if not k.startswith("balance_")}
+    split["balance"] = {k.removeprefix("balance_"): v for k, v in flat.items() if k.startswith("balance_")}
+    assert load_envelope(write(tmp_path, split)) == flat
+    with pytest.raises(EnvelopeError, match="given twice"):
+        load_envelope(write(tmp_path, {**split, "balance_capture_gain": 1.0}))
+
+
 @pytest.mark.parametrize("field, value", [
     ("max_altitude_m", -5.0),            # ceiling below the floor
     ("max_thrust_n", 500.0),             # cannot lift 100 kg

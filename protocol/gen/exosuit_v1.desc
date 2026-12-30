@@ -1,5 +1,5 @@
 
-èd
+‹t
 exosuit/v1/suit.proto
 exosuit.v1"3
 Vector3
@@ -68,7 +68,7 @@ controlDtS
 sequence (Rsequence.
 thrust_n (2.exosuit.v1.Vector3RthrustN
 heading_rad (R
-headingRad"Ô
+headingRad"“
 SafetyEnvelope 
 max_thrust_n (R
 maxThrustN 
@@ -107,11 +107,59 @@ wowWindowS7
 fault_lift_rise_n_per_s (RfaultLiftRiseNPerS$
 fallen_quiet_s (RfallenQuietS&
 fallen_window_s  (RfallenWindowS=
-fallen_min_contact_fraction! (RfallenMinContactFractionJRwow_debounce_s"J
+fallen_min_contact_fraction! (RfallenMinContactFraction+
+ankle_trim_below_m" (RankleTrimBelowM0
+ankle_trim_rate_rad_s# (RankleTrimRateRadS/
+ankle_trim_limit_rad$ (RankleTrimLimitRad?
+balance_release_thrust_share% (RbalanceReleaseThrustShare=
+balance_relock_thrust_share& (RbalanceRelockThrustShareJ
+"balance_release_contact_debounce_s' (RbalanceReleaseContactDebounceS9
+balance_release_max_vz_m_s( (RbalanceReleaseMaxVzMS7
+balance_relock_max_vz_m_s) (RbalanceRelockMaxVzMS;
+balance_release_handover_s* (RbalanceReleaseHandoverS0
+balance_capture_gain+ (RbalanceCaptureGain1
+balance_heel_margin_m, (RbalanceHeelMarginM/
+balance_toe_margin_m- (RbalanceToeMarginM5
+balance_target_lean_rad. (RbalanceTargetLeanRad4
+balance_trim_rate_per_s/ (RbalanceTrimRatePerS+
+balance_trim_max_m0 (RbalanceTrimMaxM8
+balance_trim_max_lean_rad1 (RbalanceTrimMaxLeanRadF
+!balance_trim_max_pitch_rate_rad_s2 (RbalanceTrimMaxPitchRateRadSJRwow_debounce_s"¨
 VehicleParams
 mass_kg (RmassKg 
 gravity_m_s2 (R
-gravityMS2"`
+gravityMS2
+sole_heel_m (R	soleHeelM
+
+sole_toe_m (RsoleToeM
+sole_side_m (R	soleSideM"Í
+StanceParams$
+centre_ahead_m (RcentreAheadM"
+max_torque_nm (RmaxTorqueNm"
+min_angle_rad (RminAngleRad"
+max_angle_rad (RmaxAngleRad+
+max_lock_torque_nm (RmaxLockTorqueNm" 
+
+AnkleState2
+
+position_m (2.exosuit.v1.Vector3R	positionM
+	angle_rad (RangleRad$
+sole_pitch_rad (RsolePitchRad
+	torque_nm (RtorqueNm"ò
+StanceState<
+centre_of_mass_m (2.exosuit.v1.Vector3RcentreOfMassMC
+centre_velocity_mps (2.exosuit.v1.Vector3RcentreVelocityMps/
+ankle_l (2.exosuit.v1.AnkleStateRankleL/
+ankle_r (2.exosuit.v1.AnkleStateRankleR"H
+AnkleCommand
+	angle_rad (RangleRad
+	torque_nm (RtorqueNm"Ð
+StanceCommand
+released (Rreleased1
+ankle_l (2.exosuit.v1.AnkleCommandRankleL1
+ankle_r (2.exosuit.v1.AnkleCommandRankleR&
+capture_point_m (RcapturePointM
+trim_m (RtrimM"`
 ThrusterSetpoint
 thrust_n (RthrustN1
 	direction (2.exosuit.v1.Vector3R	direction"ç

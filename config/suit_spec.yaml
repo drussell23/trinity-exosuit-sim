@@ -45,8 +45,18 @@ skeleton:
        capsule_radius_m: 0.08, limits_rad: [[-1.6, 0.5], [-0.6, 0.6], [-0.4, 0.8]]}
     - {name: shin_l, parent: thigh_l, from: knee_l, to: ankle_l, mass_kg: 4.44, joint: hinge,
        capsule_radius_m: 0.06, limits_rad: [[0.0, 2.2]]}
-    - {name: boot_l, parent: shin_l, from: ankle_l, to: sole_l, mass_kg: 1.38, joint: fixed,
+    - {name: boot_l, parent: shin_l, from: ankle_l, to: sole_l, mass_kg: 1.38, joint: hinge,
+       limits_rad: [[-0.5, 0.5]], hold: {stiffness_nm_per_rad: 30000.0, damping_nms_per_rad: 1500.0, max_torque_nm: 500.0,
+                                         inertia_kg_m2: 10.0},
+       drive: {max_torque_nm: 60.0, damping_nms_per_rad: 80.0},
        box_m: {size: [0.128, 0.07, 0.328], centre: [0.2215, 0.035, 0.079]}}
+  # hold: a joint the suit itself keeps at rest instead of the pilot's muscles, up to max_torque_nm; no pose may move it
+  # (docs/specs/standing_balance.md B2). The boot jets sit below the ankle: limp in the air, it is a crash (H-41).
+  # 500 N m is a stand-in for a brake: 478 was the most seen, at a hard touchdown. inertia_kg_m2 is what a geared drive's
+  # own rotor adds to the joint's turning, and nothing else's. Without it the floor contact is worked out as if the boot swung
+  # freely, the hold answering one physics step later: leaning landings bounced and fell (docs/specs/standing_balance.md §12).
+  # drive: what moves that joint while the suit balances on it with the hold open. 37 N m was the most used in 200 landings, all 60
+  # in a forward shove at 0.30 m/s. damping_nms_per_rad is the gear's own drag, inside max_torque_nm. Both are stand-ins until 5E.
   # The pilot's muscles holding a pose. With no thrust the body stands on its boots as a stack of inverted
   # pendulums: below ~320 N m/rad (measured: tilt after 30 s, no thrust) the hips and knees fold and it falls.
   # 800 is 2.5x that; damping keeps the 0.1 s time constant (damping / stiffness).

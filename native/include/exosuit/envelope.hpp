@@ -33,6 +33,11 @@ namespace exosuit {
                                                   const exosuit_thrusters &thrusters, double control_dt_s,
                                                   exosuit_thruster_geometry geometry) noexcept;
 
+// Everything the standing balance is armed with (docs/specs/standing_balance.md): the envelope as above, a sole that reaches both
+// ways past its margins, a weighed centre over it, a drive with some torque, and stops wide enough for the trim.
+[[nodiscard]] exosuit_envelope_fault check_stance(const exosuit_safety_envelope &envelope, const exosuit_vehicle_params &vehicle,
+                                                  const exosuit_stance_params &params, double control_dt_s) noexcept;
+
 // The most control ticks a window may span: the ground-idle one keeps one bit each.
 inline constexpr std::uint64_t kWindowTicks = 64;
 // A tick quotient as whole ticks, rounded up past double rounding, at least one.

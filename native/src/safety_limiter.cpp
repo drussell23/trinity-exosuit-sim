@@ -3,6 +3,7 @@
 
 #include "exosuit/allocation_geometry.hpp"
 #include "exosuit/envelope.hpp"
+#include "exosuit/floor.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -262,7 +263,7 @@ exosuit_safety_status SafetyLimiter::evaluate(const exosuit_suit_state &state, c
         track_fault_lift(state, tick);
     }
     const Vec3 wanted = target(state, now_ns, tick);
-    tick.lift_limited = state.on_ground && !asks_to_climb(dot(wanted, kUp));
+    tick.lift_limited = on_floor(state) && !asks_to_climb(dot(wanted, kUp));
     horizon(state, tick);  // from the output braking starts from, before this tick moves it
     const Vec3 force = limit_slew(fit_envelope(brake_vertical(wanted, state, tick), lift_floor_n(state), tick), tick);
     asked_ = force;
@@ -377,8 +378,7 @@ void SafetyLimiter::accept(const exosuit_thrust_command *command, std::uint64_t 
 
 Vec3 SafetyLimiter::target(const exosuit_suit_state &state, std::uint64_t now_ns, Tick &tick) noexcept {
     if (mode_ == EXOSUIT_MODE_FAILSAFE_LATCHED) {
-        clear_ground_idle();
-        return failsafe_thrust(state);
+        return failsafe_target(state, tick);
     }
     const bool silent = brain_silent(now_ns);
     const bool attitude = attitude_out(state);
@@ -390,10 +390,34 @@ Vec3 SafetyLimiter::target(const exosuit_suit_state &state, std::uint64_t now_ns
     }
     mode_ = (silent || attitude) ? EXOSUIT_MODE_FAILSAFE : EXOSUIT_MODE_NOMINAL;
     if (mode_ != EXOSUIT_MODE_NOMINAL) {
-        clear_ground_idle();
-        return failsafe_thrust(state);
+        return failsafe_target(state, tick);
     }
     return ground_idle(state, command_.thrust_n, tick);
+}
+
+// The failsafes' target. Down, thrust stays at idle until the suit leaves the floor (docs/specs/standing_balance.md B5), as ground
+// idle does for the brain: flown again at every hop, one that landed leaning skipped along the floor at 8 m/s (H-43).
+Vec3 SafetyLimiter::failsafe_target(const exosuit_suit_state &state, Tick &tick) noexcept {
+    if (tick.dt_s > 0.0) {
+        update_failsafe_idle(state);
+    }
+    if (!wow_engaged_) {
+        return failsafe_thrust(state);
+    }
+    mark(tick, EXOSUIT_LIMIT_GROUND_IDLE);
+    return kUp * envelope_.min_thrust_n;
+}
+
+// Contact on enough of the window, one of them now, the height of a suit on the floor and a low vertical speed, all together:
+// never contact alone, which a stuck sensor gives at any height (H-14).
+void SafetyLimiter::update_failsafe_idle(const exosuit_suit_state &state) noexcept {
+    const double climb = dot(state.velocity_mps, kUp);
+    if (wow_engaged_) {
+        wow_engaged_ = within_a_hop(envelope_, vehicle_, state) && climb >= -envelope_.wow_drop_speed_m_s;
+        return;
+    }
+    const bool settling = near_floor(envelope_, vehicle_, state) && std::abs(climb) <= envelope_.wow_drop_speed_m_s;
+    count_contact(settling, state.on_ground);
 }
 
 // Weight-on-wheels ground idle (docs/specs/step4_mujoco_flight.md §3.2): standing on the boots, slow and not
@@ -422,12 +446,23 @@ void SafetyLimiter::update_ground_idle(const exosuit_suit_state &state, double u
     }
     const bool settling = std::abs(dot(state.velocity_mps, kUp)) <= envelope_.wow_max_speed_m_s &&
                           !asks_to_climb(up_n);
-    const std::uint64_t now = state.on_ground ? 1U : 0U;
+    count_contact(settling, state.on_ground);
+}
+
+// One tick of the contact window, emptied when the suit is not settling; ground idle engages once enough of it had contact.
+void SafetyLimiter::count_contact(bool settling, bool contact) noexcept {
+    const std::uint64_t now = contact ? 1U : 0U;
     wow_contacts_ = settling ? ((wow_contacts_ << 1U) | now) & window_bits(wow_window_ticks_) : 0U;
-    wow_engaged_ = state.on_ground && std::cmp_greater_equal(std::popcount(wow_contacts_), wow_contacts_needed_);
+    wow_engaged_ = contact && std::cmp_greater_equal(std::popcount(wow_contacts_), wow_contacts_needed_);
     if (wow_engaged_) {
         wow_contacts_ = 0;
     }
+}
+
+// Contact, as far as it is believed: in the failsafes only near the floor (docs/specs/standing_balance.md C-5). A sensor stuck on
+// took a silent landing's thrust and floor barrier away at any height, and it hit at 5.67 m/s from 15 m.
+bool SafetyLimiter::on_floor(const exosuit_suit_state &state) const noexcept {
+    return state.on_ground && (mode_ == EXOSUIT_MODE_NOMINAL || near_floor(envelope_, vehicle_, state));
 }
 
 // Upward thrust at or over the cutback share of the weight: on the ground, neither idled nor limited in lift.
@@ -458,17 +493,14 @@ bool SafetyLimiter::brain_silent(std::uint64_t now_ns) const noexcept {
 
 bool SafetyLimiter::telemetry_valid(const exosuit_suit_state &state) const noexcept {
     const bool numbers = std::isfinite(state.sim_time_s) && finite(state.position_m) &&
-                         finite(state.velocity_mps) && finite(state.attitude) &&
+                         finite(state.velocity_mps) &&
                          finite(state.angular_velocity_rps) && std::isfinite(state.battery_soc) &&
                          std::isfinite(state.max_temp_c) && finite(state.limb_torque_feedforward_nm);
-    return numbers && std::abs(norm(state.attitude) - 1.0) <= envelope_.max_quaternion_norm_error &&
+    return numbers && attitude_valid(envelope_, state.attitude) &&
            thrusters_valid(state);
 }
 
-bool SafetyLimiter::tilted_out(const exosuit_suit_state &state) const noexcept {
-    const double cos_tilt = std::clamp(dot(rotate(state.attitude, kUp), kUp), -1.0, 1.0);
-    return std::acos(cos_tilt) > envelope_.max_tilt_rad;
-}
+bool SafetyLimiter::tilted_out(const exosuit_suit_state &state) const noexcept { return tilt_rad(state.attitude) > envelope_.max_tilt_rad; }
 
 bool SafetyLimiter::attitude_out(const exosuit_suit_state &state) const noexcept {
     return tilted_out(state) || norm(state.angular_velocity_rps) > envelope_.max_angular_rate_rad_s;
@@ -477,7 +509,7 @@ bool SafetyLimiter::attitude_out(const exosuit_suit_state &state) const noexcept
 // Controlled descent: idle on the ground, and between a fallen suit's contacts; in the air, sink at the failsafe rate
 // and stop drifting sideways, as a first-order response at failsafe_rate_gain.
 Vec3 SafetyLimiter::failsafe_thrust(const exosuit_suit_state &state) const noexcept {
-    if (state.on_ground || lying_) {
+    if (on_floor(state) || lying_) {
         return kUp * envelope_.min_thrust_n;
     }
     const Vec3 wanted_velocity = kUp * -envelope_.failsafe_descent_rate_m_s;
@@ -495,7 +527,7 @@ Vec3 SafetyLimiter::brake_vertical(Vec3 thrust, const exosuit_suit_state &state,
     const double ceiling = ceiling_can_brake() ? ceiling_thrust(state, tick.dt_s)
                                                : reserve_lift_n();
     double floor = kNoFloor;
-    if (!state.on_ground) {
+    if (!on_floor(state)) {
         if (!floor_can_brake()) {  // falling as slowly as the thrusters allow: the barrier is in force
             mark(tick, EXOSUIT_LIMIT_FLOOR);
             const double up = dot(thrust, kUp);
@@ -728,7 +760,7 @@ double SafetyLimiter::reserve_lift_n() const noexcept { return std::max(envelope
 // lagged yaw drift 0.48 rad/s). On the floor, in ground idle and landing now (descent before attitude: the reserve
 // may be over the weight) only engine idle.
 double SafetyLimiter::lift_floor_n(const exosuit_suit_state &state) const noexcept {
-    const bool idle_allowed = state.on_ground || lying_ || wow_engaged_ || landing_now_ || !authority_.known;
+    const bool idle_allowed = on_floor(state) || lying_ || wow_engaged_ || landing_now_ || !authority_.known;
     const double most = std::max(envelope_.min_thrust_n, authority_.vertical_n);
     return idle_allowed ? envelope_.min_thrust_n : std::min(reserve_lift_n(), most);
 }

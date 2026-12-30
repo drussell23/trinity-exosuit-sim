@@ -34,6 +34,12 @@ def joint_limits(spec: Mapping[str, Any]) -> dict[str, tuple[float, float]]:
             for axis, (low, high) in zip(HINGE_AXES, s.limits_rad)}
 
 
+def held_joints(spec: Mapping[str, Any]) -> set[str]:
+    """The hinges the suit keeps at rest itself (skeleton.Hold), by name in the model."""
+    return {f"{s.name}_{axis}" for s in skeleton.segments(spec) if s.hold is not None
+            for axis, _ in zip(HINGE_AXES, s.limits_rad)}
+
+
 def _grown(time_s: float, ramp_s: float) -> Reference:
     """0 to 1 over the ramp along the quintic with no speed and no acceleration at either end, so that the limbs' torque
     is continuous there too."""
@@ -56,6 +62,9 @@ def schedule(pose: Mapping[str, Any], spec: Mapping[str, Any]) -> Schedule:
     joints, targets, ramp_s = pose["joints"], pose["target_rad"], pose["ramp_in_s"]
     if len(joints) != len(targets) or len(set(joints)) != len(joints):
         raise PoseError(f"each joint needs one target and may be listed once: {joints}, {targets}")
+    held = sorted(set(joints) & held_joints(spec))
+    if held:
+        raise PoseError(f"{held} are held by the suit itself: no pose may move them")
     limits, turn = joint_limits(spec), 2.0 * math.pi * (pose["frequency_hz"] or 0.0)
     for joint, target in zip(joints, targets):
         _within(joint, target, turn != 0.0, limits)

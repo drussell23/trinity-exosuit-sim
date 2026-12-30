@@ -1,13 +1,15 @@
 // ground_idle_test.cpp -- weight-on-wheels ground idle (docs/specs/step4_mujoco_flight.md §3.2), one behaviour
 // per function: arming, the rolling contact window in whole ticks, the stalled clock, the hysteresis, both releases, the raised
-// pad, the hop, and its place below STOPPED and the failsafes.
+// pad, the hop, its place below STOPPED, and the failsafes' own rule (docs/specs/standing_balance.md B5, C-5).
 #include "check.hpp"
 #include "fixture.hpp"
 
 #include "exosuit/safety_limiter.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <memory>
 
 using exosuit::kUp;
@@ -238,12 +240,118 @@ void stopped_and_failsafes_come_first() {
     exosuit_suit_state low = state_at(0.0);
     low.battery_soc = envelope().min_battery_soc * 0.5;
     const auto latched = f.tick(low, 0.995);
-    check(latched.mode == EXOSUIT_MODE_FAILSAFE_LATCHED && !idle(latched), "latched failsafe: not ground idle");
+    check(latched.mode == EXOSUIT_MODE_FAILSAFE_LATCHED && idle(latched) && latched.thrust_n.y <= 0.0, "latched failsafe on the floor: still idle");
+}
+
+// Leaning by `tilt_rad` toward `way_rad`: 0 forward, a quarter turn the left side, half a turn back.
+exosuit::Quat leaning(double tilt_rad, double way_rad = std::numbers::pi) {
+    const double sine = std::sin(0.5 * tilt_rad);
+    return {.w = std::cos(0.5 * tilt_rad), .x = sine * std::cos(way_rad), .y = 0.0, .z = -sine * std::sin(way_rad)};
+}
+
+// A silent descent: height, vertical speed, contact and attitude as given, no command.
+exosuit_suit_state silent_at(double altitude_m, double climb_m_s, bool contact, exosuit::Quat attitude = leaning(0.0)) {
+    exosuit_suit_state s = state_at(altitude_m, climb_m_s);
+    s.on_ground = contact;
+    s.attitude = attitude;
+    return s;
+}
+
+class SilentRun {
+  public:
+    SilentRun() { (void)suit_.evaluate(state_at(5.0), nullptr, now_); }
+    exosuit_safety_status tick(const exosuit_suit_state &s, bool advance = true) {
+        now_ += advance ? kTickNs : 0;
+        return suit_.evaluate(s, nullptr, now_);
+    }
+
+  private:
+    exosuit::test::Suit suit_;
+    std::uint64_t now_ = kTickNs;
+};
+
+// How high the suit's position stands with the lowest corner of its soles on the floor, corner by corner.
+double on_its_corner_m(exosuit::Quat attitude) {
+    const exosuit_vehicle_params v = exosuit::test::vehicle();
+    double lowest = 0.0;
+    for (const double side : {-v.sole_side_m, v.sole_side_m}) {
+        for (const double fore : {-v.sole_heel_m, v.sole_toe_m}) {
+            lowest = std::min(lowest, exosuit::rotate(attitude, {.x = side, .y = 0.0, .z = fore}).y);
+        }
+    }
+    return -lowest;
+}
+
+double believed_m(exosuit::Quat attitude) { return envelope().wow_contact_gap_m + on_its_corner_m(attitude); }
+
+// From 20 m down to just over the floor with the contact sensor stuck on, beside the same descent with a healthy one.
+void fly_a_stuck_descent(exosuit::Quat lean) {
+    SilentRun stuck;
+    SilentRun healthy;
+    constexpr int kSteps = 2000;  // 20 m down to just over it
+    for (int i = 0; i < kSteps; ++i) {
+        const double h = 20.0 + (((believed_m(lean) * 1.001) - 20.0) * i / (kSteps - 1));
+        const auto out = stuck.tick(silent_at(h, -0.2, true, lean));
+        const auto same = healthy.tick(silent_at(h, -0.2, false, lean));
+        check(!idle(out) && out.thrust_n.y == same.thrust_n.y, "stuck contact in the air: flown as if it were not there");
+    }
+    check(stuck.tick(silent_at(believed_m(lean) * 0.999, -0.2, true, lean)).thrust_n.y < exosuit::test::hover_n(), "near the floor: let go");
+}
+
+// The contact sensor stuck on: from 20 m down to just over the floor, whichever way it leans, no tick idles and the thrust is a
+// healthy sensor's own. Within what its low corner explains, it is believed.
+void a_stuck_contact_never_idles_a_failsafe_in_the_air() {
+    for (const double tilt : {0.0, 0.275, 0.55}) {
+        for (int eighth = 0; eighth < 8; ++eighth) {
+            fly_a_stuck_descent(leaning(tilt, 0.25 * std::numbers::pi * eighth));
+        }
+    }
+}
+
+// Once down, a failsafe idles through hops, up to where its farthest corner would lift it; it flies again only off the floor or dropping.
+void a_silent_landing_idles_through_its_hops() {
+    const exosuit::Quat back = leaning(0.3);
+    const exosuit_vehicle_params v = exosuit::test::vehicle();
+    const double hop = envelope().wow_contact_gap_m + (std::hypot(v.sole_side_m, v.sole_toe_m) * std::sin(0.3));
+    SilentRun never_down;
+    SilentRun r;
+    bool on = false;
+    for (int i = 0; i < 20; ++i) {
+        check(!idle(never_down.tick(silent_at(hop * 0.99, 0.0, true, back))), "not down yet: contact as high as a hop is not believed");
+        on = idle(r.tick(silent_at(on_its_corner_m(back), 0.0, true, back)));
+    }
+    check(on, "leaning 17 degrees on its heels: idle");
+    for (int i = 0; i < 30; ++i) {
+        check(idle(r.tick(silent_at(hop * 0.99, 0.1, false, back))), "a hop: still idle");
+    }
+    check(!idle(r.tick(silent_at(hop * 1.01, 0.1, false, back))), "off the floor: flown again");
+}
+
+void a_failsafe_needs_every_condition_to_idle() {
+    const double fast = envelope().wow_drop_speed_m_s * 1.1;
+    for (const exosuit_suit_state &s : {silent_at(0.01, 0.0, false), silent_at(0.01, -fast, true), silent_at(0.5, 0.0, true)}) {
+        SilentRun r;
+        for (int i = 0; i < 50; ++i) {
+            check(!idle(r.tick(s)), "no contact, too fast or too high: not idle");
+        }
+    }
+    SilentRun dropped;
+    for (int i = 0; i < 20; ++i) {
+        (void)dropped.tick(silent_at(0.0, 0.0, true));
+    }
+    check(idle(dropped.tick(silent_at(0.0, 0.0, true))) && !idle(dropped.tick(silent_at(0.01, -fast, false))), "dropping: released");
+    SilentRun stalled;
+    for (int i = 0; i < 20; ++i) {
+        check(!idle(stalled.tick(silent_at(0.0, 0.0, true), i == 0)), "a stalled clock counts one contact, never two");
+    }
 }
 
 }  // namespace
 
 int main() {
+    a_stuck_contact_never_idles_a_failsafe_in_the_air();
+    a_silent_landing_idles_through_its_hops();
+    a_failsafe_needs_every_condition_to_idle();
     engages_on_the_nth_tick_and_ramps_down_within_slew();
     a_fractional_quotient_still_gives_whole_ticks();
     a_stalled_clock_neither_counts_nor_resets();

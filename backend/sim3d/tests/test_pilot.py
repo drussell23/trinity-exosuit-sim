@@ -27,6 +27,7 @@ class Flight:
         ticks = []
         for _ in range(round(seconds / self.world.control_dt_s)):
             ticks.append(self.loop.tick(self.pilot.thrust(self.world.state(), self.world.control_dt_s)))
+            self.pilot.observe(ticks[-1].status)
         return ticks
 
 
@@ -81,6 +82,14 @@ def test_land_touches_down_softly_then_idles(world, envelope, spec):
     assert ticks[-1].state.on_ground and np.allclose(ticks[-1].status.thrust_n, [0, envelope["min_thrust_n"], 0])
 
 
+def test_while_ground_idle_holds_a_landed_suit_the_altitude_hold_starts_afresh(world, envelope, spec):
+    """What it learned on the way down would otherwise meet the next takeoff."""
+    flight = Flight(world, envelope, spec, start=(0.0, 1.0, 0.0))
+    ticks = flight.fly(GoalRequest(GoalKind.LAND, 1), 15.0)
+    assert Limit.LIMIT_GROUND_IDLE in ticks[-1].status.limits
+    assert flight.pilot._vertical._integral == 0.0 and flight.pilot._vertical._reference is None
+
+
 def test_abort_goes_silent_and_the_limiter_flies_its_failsafe_down(world, envelope, spec):
     flight = Flight(world, envelope, spec, start=(0.0, 8.0, 0.0))
     flight.fly(None, 1.0)
@@ -106,6 +115,20 @@ def test_a_far_waypoint_brakes_in_time(world, envelope, spec):
     ticks = flight.fly(GoalRequest(GoalKind.WAYPOINT, 1, position_m=(150.0, 12.0, 0.0)), 45.0)
     xs = np.array([t.state.position_m[0] for t in ticks])
     assert xs.max() < 150.0 + 1.0 and abs(xs[-1] - 150.0) < 0.3
+
+
+@pytest.mark.parametrize("height_m, off_m, speed_m_s, deeper", [
+    (0.01, 0.0, 0.0, True), (0.01, 0.9, 0.0, False), (0.01, 0.0, 0.3, False), (0.01, 0.1, 0.04, True), (0.5, 0.0, 0.0, False)])
+def test_a_landing_aims_under_the_floor_only_for_the_last_bit_and_not_drifting(world, envelope, spec, height_m, off_m, speed_m_s, deeper):
+    """Set down while still flying back to its spot, the suit trips over its feet; aimed deeper from higher up, one that loses a boot lands harder. off_m also counts at its turning point, where
+    it is still for a moment."""
+    flight = Flight(world, envelope, spec, start=(0.0, 5.0, 0.0))
+    flight.pilot.set_goal(GoalRequest(GoalKind.LAND, 1), world.state())
+    here = world.state()
+    drifting = dataclasses.replace(here, position_m=np.array([off_m, height_m, 0.0]), velocity_mps=np.array([0.0, 0.0, speed_m_s]))
+    flight.pilot.thrust(drifting, world.control_dt_s)
+    aimed = envelope["min_altitude_m"] - flight.pilot._vertical.target_altitude
+    assert aimed == pytest.approx(GAINS["landing"]["floor_penetration_m"] if deeper else 0.0)
 
 
 @pytest.mark.parametrize("kind", [GoalKind.HOVER, GoalKind.LAND, GoalKind.HOLD])

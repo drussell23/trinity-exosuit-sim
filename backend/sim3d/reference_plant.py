@@ -152,6 +152,9 @@ class PlantBody:
         return sum((np.cross(_xyz(getattr(s.thrusters, n).lever_m), _xyz(getattr(s.thrusters, n).measured_thrust_n))
                     for n in SLOTS), np.zeros(3))
 
+    def stance_params(self) -> None:
+        """One rigid body: no ankles to stand on."""
+
     def step_thrusters(self, applied: Any, fault_mask: int = 0) -> BodyState:
         """Its thrusters never break, and a masked slot's setpoint is zero: closing its valve would change nothing."""
         self.plant.step(applied)

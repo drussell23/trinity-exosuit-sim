@@ -12,7 +12,8 @@ passes the compiled safety limiter. It never touches the world.
   the thrust tilts at most tilt_fraction of the envelope's max_tilt_rad.
 - Heading: the command turns the short way toward the goal's heading, never faster than turn_rate_fraction of the
   envelope's max_angular_rate_rad_s. A half turn asked in one tick spins past that rate into the failsafe.
-- Land: the vertical target is the floor; once the suit is down, engines idle.
+- Land: the vertical target is the floor, and floor_penetration_m under it for the last wow_contact_gap_m once the suit is hardly
+  drifting (max_drift_m_s), so that it arrives there and does not creep; once it is down, engines idle, and while the limiter's ground idle holds them (observe()) the altitude hold starts afresh.
 - Abort: the pilot goes silent, so the limiter's watchdog flies its own failsafe descent.
 """
 from __future__ import annotations
@@ -25,6 +26,8 @@ from typing import Any, Mapping, Optional
 import numpy as np
 
 from ..aerodynamics.control.altitude_hold import AltitudeHold
+from ..safety.abi import Limit
+from ..safety.limiter import SafetyStatus
 from .world import BodyState
 
 UP_INDEX = 1                      # Y is up
@@ -69,7 +72,8 @@ class Goal:
 class Pilot:
     def __init__(self, spec: Mapping[str, Any], envelope: Mapping[str, float], gains: Mapping[str, float]):
         self.mass, self.gravity = spec["mass_kg"], spec["gravity_m_s2"]
-        self.floor_m, self.idle_n = envelope["min_altitude_m"], envelope["min_thrust_n"]
+        self.floor_m, self.idle_n, self._landing = envelope["min_altitude_m"], envelope["min_thrust_n"], gains["landing"]
+        self._near_m = envelope["min_altitude_m"] + envelope["wow_contact_gap_m"]
         w, zeta = gains["natural_frequency_rad_s"], gains["damping_ratio"]
         self._vertical = AltitudeHold.from_response(0.0, w, zeta, gains["integral_ratio"], envelope["max_thrust_n"])
         self._speed_per_m, self._rate_gain = w / (2.0 * zeta), 2.0 * zeta * w
@@ -107,6 +111,12 @@ class Pilot:
             here[UP_INDEX] = altitude
         return here
 
+    def observe(self, status: SafetyStatus) -> None:
+        """What the limiter did with this tick's thrust. Landed and idled, the altitude hold forgets its integral and its
+        reference: the target under the floor would wind them down, and the next takeoff would start late."""
+        if self.goal.kind is GoalKind.LAND and Limit.LIMIT_GROUND_IDLE in status.limits:
+            self._vertical.reset()
+
     def heading(self, dt: float) -> float:
         """The heading to command this tick (rad), turned toward the goal's. Call once per control tick."""
         left = math.remainder(self._heading_goal - self.heading_rad, 2.0 * math.pi)
@@ -121,11 +131,19 @@ class Pilot:
             return None
         if target is None or kind is GoalKind.PARKED or (kind is GoalKind.LAND and state.on_ground):
             return self._idle()
+        if kind is GoalKind.LAND:
+            self._vertical.target_altitude = self._landing_target_m(state, target)
         vertical = self._vertical.thrust(state.as_array(), self.mass, self.gravity, dt)
         command = np.zeros(3)
         command[UP_INDEX] = vertical
         command[LATERAL] = self.mass * self._lateral_acceleration(state, target, max(vertical, 0.0) / self.mass)
         return command
+
+    def _landing_target_m(self, state: BodyState, target: np.ndarray) -> float:
+        speed = float(np.linalg.norm(state.velocity_mps[LATERAL]))
+        coming = self._speed_per_m * float(np.linalg.norm(target[LATERAL] - state.position_m[LATERAL]))
+        settled = float(state.position_m[UP_INDEX]) <= self._near_m and speed + coming <= self._landing["max_drift_m_s"]
+        return float(target[UP_INDEX]) - (self._landing["floor_penetration_m"] if settled else 0.0)
 
     def _idle(self) -> np.ndarray:
         command = np.zeros(3)

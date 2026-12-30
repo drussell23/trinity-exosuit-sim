@@ -8,6 +8,7 @@
 #include <array>
 #include <limits>
 #include <string_view>
+#include <tuple>
 
 using exosuit::check_envelope;
 using exosuit::test::check;
@@ -57,6 +58,23 @@ constexpr auto kFields = std::to_array<FieldCase>({
     {.member = &E::fallen_quiet_s, .field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_QUIET_S_FIELD},
     {.member = &E::fallen_window_s, .field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD},
     {.member = &E::fallen_min_contact_fraction, .field = EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD},
+    {.member = &E::ankle_trim_below_m, .field = EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_BELOW_M_FIELD},
+    {.member = &E::ankle_trim_rate_rad_s, .field = EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_RATE_RAD_S_FIELD},
+    {.member = &E::ankle_trim_limit_rad, .field = EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_LIMIT_RAD_FIELD},
+    {.member = &E::balance_release_thrust_share, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_THRUST_SHARE_FIELD},
+    {.member = &E::balance_relock_thrust_share, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_THRUST_SHARE_FIELD},
+    {.member = &E::balance_release_contact_debounce_s, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_CONTACT_DEBOUNCE_S_FIELD},
+    {.member = &E::balance_release_max_vz_m_s, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_MAX_VZ_M_S_FIELD},
+    {.member = &E::balance_relock_max_vz_m_s, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_MAX_VZ_M_S_FIELD},
+    {.member = &E::balance_release_handover_s, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_HANDOVER_S_FIELD},
+    {.member = &E::balance_capture_gain, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_CAPTURE_GAIN_FIELD},
+    {.member = &E::balance_heel_margin_m, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_HEEL_MARGIN_M_FIELD},
+    {.member = &E::balance_toe_margin_m, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TOE_MARGIN_M_FIELD},
+    {.member = &E::balance_target_lean_rad, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TARGET_LEAN_RAD_FIELD},
+    {.member = &E::balance_trim_rate_per_s, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_RATE_PER_S_FIELD},
+    {.member = &E::balance_trim_max_m, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_M_FIELD},
+    {.member = &E::balance_trim_max_lean_rad, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_LEAN_RAD_FIELD},
+    {.member = &E::balance_trim_max_pitch_rate_rad_s, .field = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_PITCH_RATE_RAD_S_FIELD},
 });
 static_assert(kFields.size() + 1 == static_cast<std::size_t>(EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT));
 
@@ -172,9 +190,79 @@ void vehicle_is_checked() {
     expect_fault(envelope(), v, EXOSUIT_FAULT_VEHICLE, EXOSUIT_VEHICLE_PARAMS_GRAVITY_M_S2_FIELD, "nan gravity");
 }
 
+// The standing balance (docs/specs/standing_balance.md): no hysteresis, a window too long, or feet nobody stands on: refused.
+void balance_relations() {
+    E e = envelope();
+    e.balance_relock_thrust_share = e.balance_release_thrust_share;
+    expect_fault(e, vehicle(), EXOSUIT_FAULT_ENVELOPE, EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_THRUST_SHARE_FIELD, "thrust: no hysteresis");
+    e = envelope();
+    e.balance_relock_max_vz_m_s = e.balance_release_max_vz_m_s;
+    expect_fault(e, vehicle(), EXOSUIT_FAULT_ENVELOPE, EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_MAX_VZ_M_S_FIELD, "speed: no hysteresis");
+    e = envelope();
+    e.balance_trim_max_lean_rad = e.max_tilt_rad;
+    expect_fault(e, vehicle(), EXOSUIT_FAULT_ENVELOPE, EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_LEAN_RAD_FIELD, "trims a fallen suit");
+}
+
+void the_feet_are_checked() {
+    using P = exosuit_stance_params;
+    struct Bad { double P::*member; double value; std::int32_t field; };
+    const auto kBad = std::to_array<Bad>({
+        {.member = &P::centre_ahead_m, .value = -0.07, .field = EXOSUIT_STANCE_PARAMS_CENTRE_AHEAD_M_FIELD},
+        {.member = &P::centre_ahead_m, .value = 0.23, .field = EXOSUIT_STANCE_PARAMS_CENTRE_AHEAD_M_FIELD},
+        {.member = &P::max_torque_nm, .value = 0.0, .field = EXOSUIT_STANCE_PARAMS_MAX_TORQUE_NM_FIELD},
+        {.member = &P::max_lock_torque_nm, .value = 59.0, .field = EXOSUIT_STANCE_PARAMS_MAX_LOCK_TORQUE_NM_FIELD},
+        {.member = &P::min_angle_rad, .value = -0.05, .field = EXOSUIT_STANCE_PARAMS_MIN_ANGLE_RAD_FIELD},
+        {.member = &P::max_angle_rad, .value = 0.05, .field = EXOSUIT_STANCE_PARAMS_MAX_ANGLE_RAD_FIELD},
+    });
+    const auto fault_of = [](const P &p, const E &e) { return exosuit::check_stance(e, vehicle(), p, exosuit::test::kControlDt); };
+    check(fault_of(exosuit::test::stance_params(), envelope()).message == EXOSUIT_FAULT_NONE, "N-120's feet stand");
+    for (const Bad &bad : kBad) {
+        P p = exosuit::test::stance_params();
+        p.*bad.member = bad.value;
+        const exosuit_envelope_fault fault = fault_of(p, envelope());
+        check(fault.message == EXOSUIT_FAULT_STANCE && fault.field == bad.field, "the bad foot is named");
+    }
+    E e = envelope();
+    e.balance_release_contact_debounce_s = 1.0;  // 100 ticks, over 64
+    check(fault_of(exosuit::test::stance_params(), e).field == EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_CONTACT_DEBOUNCE_S_FIELD, "too long");
+}
+
+// Only a point mass has no soles, and the balance needs room inside them. Each edge is named.
+void a_suit_with_a_body_needs_soles() {
+    using V = exosuit_vehicle_params;
+    struct Edge { double V::*member; std::int32_t field; };
+    const auto kEdges = std::to_array<Edge>({{.member = &V::sole_heel_m, .field = EXOSUIT_VEHICLE_PARAMS_SOLE_HEEL_M_FIELD},
+                                             {.member = &V::sole_toe_m, .field = EXOSUIT_VEHICLE_PARAMS_SOLE_TOE_M_FIELD},
+                                             {.member = &V::sole_side_m, .field = EXOSUIT_VEHICLE_PARAMS_SOLE_SIDE_M_FIELD},});
+    for (const Edge &edge : kEdges) {
+        auto live = exosuit::test::arming(EXOSUIT_THRUSTER_GEOMETRY_LIVE);
+        auto point = exosuit::test::arming(EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS);
+        live.vehicle.*edge.member = 0.0;
+        point.vehicle.*edge.member = 0.0;
+        exosuit_envelope_fault fault{};
+        check(exosuit::SafetyLimiter::create(point, fault) != nullptr, "a point mass has none");
+        check(exosuit::SafetyLimiter::create(live, fault) == nullptr && fault.message == EXOSUIT_FAULT_VEHICLE && fault.field == edge.field,
+              "with a body: refused, and named");
+        for (const double bad : {-0.1, kNaN, kInf}) {
+            point.vehicle.*edge.member = bad;
+            expect_fault(point.envelope, point.vehicle, EXOSUIT_FAULT_VEHICLE, edge.field, "no such edge");
+        }
+    }
+    for (const auto &[member, margin, field] : {std::tuple{&V::sole_heel_m, envelope().balance_heel_margin_m, EXOSUIT_VEHICLE_PARAMS_SOLE_HEEL_M_FIELD},
+                                                std::tuple{&V::sole_toe_m, envelope().balance_toe_margin_m, EXOSUIT_VEHICLE_PARAMS_SOLE_TOE_M_FIELD},}) {
+        V v = vehicle();
+        v.*member = margin;
+        const exosuit_envelope_fault fault = exosuit::check_stance(envelope(), v, exosuit::test::stance_params(), exosuit::test::kControlDt);
+        check(fault.message == EXOSUIT_FAULT_VEHICLE && fault.field == field, "no room inside the margin to push on");
+    }
+}
+
 }  // namespace
 
 int main() {
+    balance_relations();
+    the_feet_are_checked();
+    a_suit_with_a_body_needs_soles();
     check(check_envelope(envelope(), vehicle()).message == EXOSUIT_FAULT_NONE, "nominal envelope arms");
     every_field_rejects_nan_and_infinity();
     ranges_and_relations();

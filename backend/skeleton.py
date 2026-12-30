@@ -30,6 +30,24 @@ class Box:
 
 
 @dataclass(frozen=True)
+class Hold:
+    """A joint the suit keeps at rest itself: a stiff servo that gives past its largest torque."""
+
+    stiffness_nm_per_rad: float
+    damping_nms_per_rad: float
+    max_torque_nm: float
+    inertia_kg_m2: float                 # its drive's own, felt only when the joint turns
+
+
+@dataclass(frozen=True)
+class Drive:
+    """What moves a held joint while its hold is open."""
+
+    max_torque_nm: float
+    damping_nms_per_rad: float           # its gear's drag, inside that torque
+
+
+@dataclass(frozen=True)
 class Segment:
     name: str
     parent: Optional[str]
@@ -40,6 +58,8 @@ class Segment:
     limits_rad: tuple[tuple[float, float], ...]
     capsule_radius_m: Optional[float]
     box: Optional[Box]
+    hold: Optional[Hold]                 # None: the pilot's muscles hold it (skeleton.servo)
+    drive: Optional[Drive]               # None: its hold never opens
 
 
 @dataclass(frozen=True)
@@ -81,7 +101,8 @@ def _segment(row: Mapping[str, Any]) -> Segment:
     box = row["box_m"]
     return Segment(row["name"], row["parent"], row["from"], row["to"], row["mass_kg"], row["joint"],
                    tuple(tuple(pair) for pair in row["limits_rad"]), row["capsule_radius_m"],
-                   Box(tuple(box["size"]), tuple(box["centre"])) if box else None)
+                   Box(tuple(box["size"]), tuple(box["centre"])) if box else None,
+                   Hold(**row["hold"]) if row["hold"] else None, Drive(**row["drive"]) if row["drive"] else None)
 
 
 def _mirror_segment(segment: Segment) -> Segment:
@@ -128,6 +149,10 @@ def _segment_problems(segment: Segment, known_joints: set[str], known_segments: 
         found.append(f"segment {segment.name}: a {segment.joint} joint takes {AXES[segment.joint]} limit pairs")
     found += [f"segment {segment.name}: limit {pair} is not low < high" for pair in segment.limits_rad
               if not pair[0] < pair[1]]
+    if segment.hold is not None and not segment.limits_rad:
+        found.append(f"segment {segment.name}: a {segment.joint} joint has nothing to hold")
+    if segment.drive is not None and segment.hold is None:
+        found.append(f"segment {segment.name}: a drive needs a hold to take over when it has no power")
     if (segment.capsule_radius_m is None) == (segment.box is None):
         found.append(f"segment {segment.name}: give exactly one shape, capsule_radius_m or box_m")
     return found

@@ -20,10 +20,14 @@ from .config_schema import FINITE, FRACTION, NON_NEGATIVE, POSITIVE, choice, lis
 SPEC_PATH = Path(__file__).resolve().parents[1] / "config" / "suit_spec.yaml"
 
 NAME = text("a non-empty name", lambda v: bool(v.strip()))
+HOLD = {"stiffness_nm_per_rad": POSITIVE, "damping_nms_per_rad": POSITIVE, "max_torque_nm": POSITIVE,
+        "inertia_kg_m2": POSITIVE}
+DRIVE = {"max_torque_nm": POSITIVE, "damping_nms_per_rad": POSITIVE}
 SEGMENT = {"name": NAME, "parent": optional(NAME, None), "from": NAME, "to": NAME, "mass_kg": POSITIVE,
            "joint": choice(sorted(skeleton.AXES)), "capsule_radius_m": optional(POSITIVE, None),
            "box_m": optional({"size": vector(3, POSITIVE), "centre": vector(3)}, None),
-           "limits_rad": optional(list_of(vector(2), 0, 3), [])}
+           "limits_rad": optional(list_of(vector(2), 0, 3), []), "hold": optional(HOLD, None),
+           "drive": optional(DRIVE, None)}
 THRUSTER = {"name": NAME, "segment": NAME, "exit_m": vector(3), "axis": vector(3), "exit_diameter_m": POSITIVE,
             "cone_half_angle_rad": POSITIVE, "max_thrust_n": POSITIVE, "min_thrust_n": NON_NEGATIVE,
             "max_thrust_slew_n_per_s": POSITIVE, "gimbal_rate_rad_s": POSITIVE, "thrust_time_constant_s": POSITIVE,

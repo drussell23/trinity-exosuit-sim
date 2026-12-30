@@ -22,7 +22,7 @@
 
 /* NOLINTBEGIN(cppcoreguidelines-macro-to-enum,modernize-macro-to-enum,cppcoreguidelines-macro-usage,cppcoreguidelines-use-enum-class,modernize-use-using,performance-enum-size) */
 
-#define EXOSUIT_FFI_ABI_MAJOR 11 /* bump for any incompatible change (2: the braking horizon; 3: the allocation pipeline; 4: weight-on-wheels envelope; 5: the certified authority deadband; 6: the null-space decay; 7: the contact window; 8: the thrust band; 9: the fault detector; 10: the single-fault floor barrier; 11: the fallen suit) */
+#define EXOSUIT_FFI_ABI_MAJOR 12 /* bump for any incompatible change (2: the braking horizon; 3: the allocation pipeline; 4: weight-on-wheels envelope; 5: the certified authority deadband; 6: the null-space decay; 7: the contact window; 8: the thrust band; 9: the fault detector; 10: the single-fault floor barrier; 11: the fallen suit; 12: the standing balance) */
 #define EXOSUIT_FFI_ABI_MINOR 0 /* bump for compatible additions */
 
 #ifdef __cplusplus
@@ -92,6 +92,7 @@ enum {
     EXOSUIT_FAULT_THRUSTER = 4,
     EXOSUIT_FAULT_CONTROL_PERIOD = 5,
     EXOSUIT_FAULT_GEOMETRY = 6,
+    EXOSUIT_FAULT_STANCE = 7, /* field: a StanceParams field */
 };
 typedef struct exosuit_envelope_fault {
     int32_t message;
@@ -180,6 +181,28 @@ EXOSUIT_NODISCARD EXOSUIT_API exosuit_status exosuit_allocator_authority(exosuit
 EXOSUIT_NODISCARD EXOSUIT_API exosuit_status exosuit_allocator_exact_authority(exosuit_allocator *allocator,
                                                                                const exosuit_authority_request *request,
                                                                                exosuit_authority_result *out_result) EXOSUIT_NOEXCEPT;
+
+/* ---- the standing balance (docs/specs/standing_balance.md) ---------------------- */
+
+typedef struct exosuit_stance exosuit_stance;
+
+/* Arms the ankles' balance. REFUSED (with *out_fault) if the envelope fails exosuit_envelope_check, or the feet, the weighed
+ * centre or the drive in `params` cannot stand (StanceParams field). Allocates here, and only here. */
+EXOSUIT_NODISCARD EXOSUIT_API exosuit_status exosuit_stance_create(const exosuit_safety_envelope *envelope,
+                                                                   const exosuit_vehicle_params *vehicle,
+                                                                   const exosuit_stance_params *params, double control_dt_s,
+                                                                   exosuit_stance **out_stance,
+                                                                   exosuit_envelope_fault *out_fault) EXOSUIT_NOEXCEPT;
+
+/* Destroys a balance. Null is ignored. */
+EXOSUIT_API void exosuit_stance_destroy(exosuit_stance *stance) EXOSUIT_NOEXCEPT;
+
+/* One control tick, after the limiter's: the state it was given, what it answered, and the stance measured with them. No
+ * allocation, no lock, no I/O. Call from one thread per balance. */
+EXOSUIT_NODISCARD EXOSUIT_API exosuit_status exosuit_stance_step(exosuit_stance *stance, const exosuit_suit_state *state,
+                                                                 const exosuit_safety_status *status,
+                                                                 const exosuit_stance_state *measured, uint64_t now_mono_ns,
+                                                                 exosuit_stance_command *out_command) EXOSUIT_NOEXCEPT;
 
 EXOSUIT_EXTERN_C_END
 

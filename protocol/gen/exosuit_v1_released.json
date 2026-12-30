@@ -129,6 +129,36 @@
     "TYPE_DOUBLE",
     "LABEL_OPTIONAL"
   ],
+  "AnkleCommand.angle_rad": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AnkleCommand.torque_nm": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AnkleState.angle_rad": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AnkleState.position_m": [
+    1,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "AnkleState.sole_pitch_rad": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "AnkleState.torque_nm": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
   "AuthorityRequest.attitude": [
     2,
     "Quaternion",
@@ -738,6 +768,91 @@
     "Thrusters",
     "LABEL_OPTIONAL"
   ],
+  "SafetyEnvelope.ankle_trim_below_m": [
+    34,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.ankle_trim_limit_rad": [
+    36,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.ankle_trim_rate_rad_s": [
+    35,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_capture_gain": [
+    43,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_heel_margin_m": [
+    44,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_release_contact_debounce_s": [
+    39,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_release_handover_s": [
+    42,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_release_max_vz_m_s": [
+    40,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_release_thrust_share": [
+    37,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_relock_max_vz_m_s": [
+    41,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_relock_thrust_share": [
+    38,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_target_lean_rad": [
+    46,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_toe_margin_m": [
+    45,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_trim_max_lean_rad": [
+    49,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_trim_max_m": [
+    48,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_trim_max_pitch_rate_rad_s": [
+    50,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "SafetyEnvelope.balance_trim_rate_per_s": [
+    47,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
   "SafetyEnvelope.brake_authority_fraction": [
     13,
     "TYPE_DOUBLE",
@@ -996,6 +1111,76 @@
   "ServerMessage.telemetry": [
     2,
     "Telemetry",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceCommand.ankle_l": [
+    2,
+    "AnkleCommand",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceCommand.ankle_r": [
+    3,
+    "AnkleCommand",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceCommand.capture_point_m": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceCommand.released": [
+    1,
+    "TYPE_BOOL",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceCommand.trim_m": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceParams.centre_ahead_m": [
+    1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceParams.max_angle_rad": [
+    4,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceParams.max_lock_torque_nm": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceParams.max_torque_nm": [
+    2,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceParams.min_angle_rad": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceState.ankle_l": [
+    3,
+    "AnkleState",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceState.ankle_r": [
+    4,
+    "AnkleState",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceState.centre_of_mass_m": [
+    1,
+    "Vector3",
+    "LABEL_OPTIONAL"
+  ],
+  "StanceState.centre_velocity_mps": [
+    2,
+    "Vector3",
     "LABEL_OPTIONAL"
   ],
   "StreamClosed.reason": [
@@ -1313,6 +1498,21 @@
   ],
   "VehicleParams.mass_kg": [
     1,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "VehicleParams.sole_heel_m": [
+    3,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "VehicleParams.sole_side_m": [
+    5,
+    "TYPE_DOUBLE",
+    "LABEL_OPTIONAL"
+  ],
+  "VehicleParams.sole_toe_m": [
+    4,
     "TYPE_DOUBLE",
     "LABEL_OPTIONAL"
   ],

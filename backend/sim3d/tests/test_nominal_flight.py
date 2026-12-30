@@ -32,8 +32,10 @@ class Flight:
 
     def fly(self, seconds: float) -> list[Tick]:
         dt = self.world.control_dt_s
-        ticks = [self.loop.tick(self.pilot.thrust(self.world.state(), dt), self.pilot.heading(dt))
-                 for _ in range(round(seconds / dt))]
+        ticks = []
+        for _ in range(round(seconds / dt)):
+            ticks.append(self.loop.tick(self.pilot.thrust(self.world.state(), dt), self.pilot.heading(dt)))
+            self.pilot.observe(ticks[-1].status)
         assert all(t.status.mode is Mode.MODE_NOMINAL for t in ticks)   # the failsafe has no part in a nominal flight
         return ticks
 

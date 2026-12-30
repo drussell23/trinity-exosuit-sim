@@ -49,6 +49,7 @@ def test_a_tuck_holds_its_target_and_a_swing_reaches_both_ways(spec):
     ({"joints": ["shin_l_x"], "target_rad": [2.3]}, "outside its limits"),
     ({"joints": ["shin_l_x"], "target_rad": [0.1], "frequency_hz": 0.5}, "outside its limits"),   # a knee bends one way
     ({"joints": ["shin_l_x"], "target_rad": [math.nan]}, "outside its limits"),
+    ({"joints": ["boot_l_x", "boot_r_x"], "target_rad": [0.1, 0.1]}, "held by the suit itself"),
     ({"joints": ["shin_l_x", "shin_l_x"], "target_rad": [0.1, 0.1]}, "listed once"),
     ({"joints": ["shin_l_x", "shin_r_x"], "target_rad": [0.1]}, "one target"),
 ])

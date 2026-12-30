@@ -32,7 +32,7 @@ from .envelope import EnvelopeError, validate_envelope
 
 BUILD_ROOT = REPO_ROOT / "native" / "build"
 LIBRARY_ENV = "EXOSUIT_NATIVE_LIB"
-ABI_MAJOR = 11  # the native ABI this binding speaks: must equal EXOSUIT_FFI_ABI_MAJOR in native/include/exosuit/ffi.h
+ABI_MAJOR = 12  # the native ABI this binding speaks: must equal EXOSUIT_FFI_ABI_MAJOR in native/include/exosuit/ffi.h
 _LIBRARY_NAMES = {"darwin": "libexosuit_ffi.dylib", "win32": "exosuit_ffi.dll"}
 _SANITIZER_LINE = re.compile(r"^EXOSUIT_SANITIZER:\w+=(.*)$", re.MULTILINE)
 
@@ -92,12 +92,17 @@ def _declare(lib: ctypes.CDLL) -> None:
                                      p(handle), p(EnvelopeFault)],
         "exosuit_allocator_allocate": [handle, p(STRUCTS["AllocationRequest"]), p(STRUCTS["AllocationResult"])],
         "exosuit_allocator_authority": [handle, p(STRUCTS["AuthorityRequest"]), p(STRUCTS["AuthorityResult"])],
+        # ABI 12: the standing balance (backend/safety/stance.py)
+        "exosuit_stance_create": [p(STRUCTS["SafetyEnvelope"]), p(STRUCTS["VehicleParams"]), p(STRUCTS["StanceParams"]),
+                                  ctypes.c_double, p(handle), p(EnvelopeFault)],
+        "exosuit_stance_step": [handle, p(STRUCTS["SuitState"]), p(STRUCTS["SafetyStatus"]), p(STRUCTS["StanceState"]),
+                                ctypes.c_uint64, p(STRUCTS["StanceCommand"])],
         "exosuit_allocator_exact_authority": [handle, p(STRUCTS["AuthorityRequest"]), p(STRUCTS["AuthorityResult"])],
     }
     for name, argtypes in signatures.items():
         getattr(lib, name).argtypes = argtypes
         getattr(lib, name).restype = ctypes.c_int32
-    for name in ("exosuit_limiter_destroy", "exosuit_allocator_destroy"):
+    for name in ("exosuit_limiter_destroy", "exosuit_allocator_destroy", "exosuit_stance_destroy"):
         getattr(lib, name).argtypes = [handle]
         getattr(lib, name).restype = None
 
@@ -157,6 +162,7 @@ class SafetyStatus:
     vertical_authority_n: float
     authority_deadband_used_nm: float   # step 4c: epsilon against the authority's certificate; 0 on an exact solve
     thruster_residual_n: float   # step 5b: the most any unmasked thruster's reading was off what it could be making
+    native: ctypes.Structure     # the SafetyStatus as the limiter wrote it: the standing balance reads that
 
 
 _SLOTS = tuple(name for name, _ in STRUCTS["Thrusters"]._fields_)  # boot_l, boot_r, palm_l, palm_r
@@ -205,7 +211,7 @@ def _status(raw: ctypes.Structure) -> SafetyStatus:
                         float(raw.clamped_thrust_delta_n), raw.applied,
                         np.array([raw.torque_nm.x, raw.torque_nm.y, raw.torque_nm.z]), int(raw.thruster_fault_mask),
                         float(raw.vertical_authority_n), float(raw.authority_deadband_used_nm),
-                        float(raw.thruster_residual_n))
+                        float(raw.thruster_residual_n), raw)
 
 
 def _refusal(fault: EnvelopeFault) -> Exception:
@@ -235,6 +241,7 @@ class SafetyLimiter:
         self._lib = library if library is not None else load_library()
         self.thrusters = thrusters  # the armed ratings: every tick's telemetry repeats them (ThrusterEcho)
         bounds = validate_envelope(envelope)
+        self.envelope, self.vehicle = bounds, dict(vehicle)   # what it was armed with: the standing balance is armed with the same
         settings = config_struct(flight_control if flight_control is not None else load_flight_control())
         self._handle = ctypes.c_void_p()
         fault = EnvelopeFault()
@@ -262,6 +269,11 @@ class SafetyLimiter:
         if status != STATUS_OK:
             raise NativeLibraryError(f"exosuit_limiter_evaluate failed with status {status}")
         return _status(raw)
+
+    @property
+    def library(self) -> ctypes.CDLL:
+        """The native library it runs in, for the standing balance beside it."""
+        return self._lib
 
     def request_estop(self) -> None:
         """Latch the E-stop at the next evaluate(). Safe from any thread."""

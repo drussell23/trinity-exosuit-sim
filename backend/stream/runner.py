@@ -52,6 +52,7 @@ class SuitRunner:
         if request is not None:
             self.pilot.set_goal(request, state)
         tick = self.loop.tick(self.pilot.thrust(state, self.loop.world.control_dt_s))
+        self.pilot.observe(tick.status)
         frame = Frame(self.loop.ticks, self.loop.ticks * self.control_period_ns, tick, self.pilot.goal)
         self.latest = frame
         self.hub.publish(frame)

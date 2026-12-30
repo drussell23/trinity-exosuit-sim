@@ -66,9 +66,36 @@ void lifecycle() {
     exosuit_limiter_destroy(nullptr);
 }
 
+// The standing balance across the same boundary: nulls, a refusal that names the field, one step, and destroyed twice over nothing.
+void stance_lifecycle() {
+    const exosuit_safety_envelope e = envelope();
+    const exosuit_vehicle_params v = vehicle();
+    exosuit_stance_params p = exosuit::test::stance_params();
+    exosuit_stance *stance = nullptr;
+    exosuit_envelope_fault fault{};
+    const double dt = exosuit::test::kControlDt;
+    check(exosuit_stance_create(&e, &v, nullptr, dt, &stance, &fault) == EXOSUIT_STATUS_INVALID_ARG, "null feet");
+    p.max_torque_nm = 0.0;
+    check(exosuit_stance_create(&e, &v, &p, dt, &stance, &fault) == EXOSUIT_STATUS_REFUSED && stance == nullptr &&
+              fault.message == EXOSUIT_FAULT_STANCE && fault.field == EXOSUIT_STANCE_PARAMS_MAX_TORQUE_NM_FIELD, "no drive: refused");
+    p = exosuit::test::stance_params();
+    check(exosuit_stance_create(&e, &v, &p, dt, &stance, &fault) == EXOSUIT_STATUS_OK && stance != nullptr, "armed");
+    const exosuit_suit_state s = exosuit::test::state_at(10.0);
+    const exosuit_safety_status status{};
+    const exosuit_stance_state measured{};
+    exosuit_stance_command out{};
+    out.released = true;
+    check(exosuit_stance_step(stance, &s, &status, &measured, 1, &out) == EXOSUIT_STATUS_OK && !out.released, "in the air: locked");
+    check(exosuit_stance_step(stance, &s, &status, nullptr, 2, &out) == EXOSUIT_STATUS_INVALID_ARG, "null stance");
+    check(exosuit_stance_step(nullptr, &s, &status, &measured, 2, &out) == EXOSUIT_STATUS_INVALID_ARG, "null handle");
+    exosuit_stance_destroy(stance);
+    exosuit_stance_destroy(nullptr);
+}
+
 }  // namespace
 
 int main() {
+    stance_lifecycle();
     version_and_names();
     struct_sizes();
     refuses_to_arm_and_names_the_field();

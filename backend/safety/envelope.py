@@ -2,7 +2,8 @@
 envelope.py -- load the safety envelope and fail closed.
 
 config/safety_envelope.yaml must name every SafetyEnvelope field of suit.proto,
-no other key, each a finite number, or true/false for a switch. Anything else raises EnvelopeError before a
+no other key, each a finite number, or true/false for a switch. A section (`balance:`) holds the fields whose names
+start with its own, without that prefix. Anything else raises EnvelopeError before a
 limiter is ever created; the native library then applies the range and
 consistency rules (native/src/envelope.cpp, the one place they live) and refuses
 to arm if any fails.
@@ -53,6 +54,20 @@ def validate_envelope(values: Any) -> dict[str, float | bool]:
     return {name: (_switch if kind == "bool" else _finite_number)(name, values[name]) for name, kind in required.items()}
 
 
+def _flat(values: Any) -> Any:
+    """The file's sections as the flat fields they stand for: `balance: {capture_gain: 1}` is balance_capture_gain."""
+    if not isinstance(values, Mapping):
+        return values
+    flat: dict[Any, Any] = {}
+    for name, value in values.items():
+        rows = {f"{name}_{key}": v for key, v in value.items()} if isinstance(value, Mapping) else {name: value}
+        repeated = sorted(set(flat) & set(rows))
+        if repeated:
+            raise EnvelopeError(f"envelope fields given twice: {repeated}")
+        flat |= rows
+    return flat
+
+
 def load_envelope(path: Optional[Path] = None) -> dict[str, float | bool]:
     """Read and validate the envelope file (default config/safety_envelope.yaml)."""
     source = Path(path) if path is not None else ENVELOPE_PATH
@@ -60,7 +75,7 @@ def load_envelope(path: Optional[Path] = None) -> dict[str, float | bool]:
         values = yaml.safe_load(source.read_text())
     except (OSError, yaml.YAMLError) as error:
         raise EnvelopeError(f"cannot read {source}: {error}") from error
-    return validate_envelope(values)
+    return validate_envelope(_flat(values))
 
 
 def vehicle_from_model(model: Any) -> dict[str, float]:

@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 import yaml
 
-from .config_schema import FRACTION, POSITIVE, choice, list_of, number, validate
+from .config_schema import FINITE, FRACTION, POSITIVE, boolean, choice, integer, list_of, number, validate
 from .stream.config import POSES
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "flight_tests.yaml"
@@ -77,6 +77,18 @@ SCHEMA = {
                  "max_extra_sink_m_s": POSITIVE},
         "bank": {"altitude_m": POSITIVE, "leans_rad": list_of(POSITIVE, 1), "after_s": POSITIVE}},
     "flips": {"max_flip_overshoot_rad": POSITIVE},
+    "ankle_hold": {"altitude_m": POSITIVE, "seconds": POSITIVE, "max_bend_rad": POSITIVE,
+                   "settle_s": POSITIVE, "rest_speed_m_s": POSITIVE, "damping_margin": FRACTION},
+    "standing_balance": {
+        "gap_m": POSITIVE, "sink_m_s": POSITIVE, "settle_s": POSITIVE, "after_s": POSITIVE, "max_lean_rad": POSITIVE,
+        "rest_speed_m_s": POSITIVE, "late_ticks": integer(0, 100),
+        "noise": {"centre_m": POSITIVE, "speed_m_s": POSITIVE, "ankle_rad": POSITIVE},
+        "shoves": list_of({"way": choice(("back", "forward", "left")), "speed_m_s": POSITIVE,
+                           "centre_back_m": FINITE, "stands": boolean}, 1),
+        "tipped": {"leans_rad": list_of(POSITIVE, 1), "max_latch_s": POSITIVE, "pilot_s": POSITIVE, "max_hop_m": POSITIVE,
+                   "max_rise_m": POSITIVE},
+        "stuck_contact": {"altitude_m": POSITIVE, "sound_below_m": POSITIVE, "max_sink_m_s": POSITIVE},
+        "retakeoff": {"idle_s": POSITIVE, "altitude_m": POSITIVE, "within_s": POSITIVE, "max_later_s": POSITIVE}},
 }
 
 

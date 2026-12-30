@@ -6,6 +6,7 @@
 #include "exosuit/allocator.hpp"
 #include "exosuit/envelope.hpp"
 #include "exosuit/safety_limiter.hpp"
+#include "exosuit/stance_balance.hpp"
 
 #include <array>
 #include <cstddef>
@@ -22,6 +23,10 @@ struct exosuit_limiter {
 
 struct exosuit_allocator {
     std::unique_ptr<exosuit::Allocator> impl;
+};
+
+struct exosuit_stance {
+    std::unique_ptr<exosuit::StanceBalance> impl;
 };
 
 namespace {
@@ -77,6 +82,16 @@ exosuit_status make_allocator(const exosuit_flight_control_config &config, const
     }
     *out_allocator =
         std::make_unique<exosuit_allocator>(std::make_unique<exosuit::Allocator>(config, dt_s)).release();
+    return EXOSUIT_STATUS_OK;
+}
+
+exosuit_status make_stance(const exosuit::StanceBalance::Arming &arming, exosuit_stance **out_stance,
+                           exosuit_envelope_fault &fault) {
+    auto balance = exosuit::StanceBalance::create(arming, fault);
+    if (!balance) {
+        return EXOSUIT_STATUS_REFUSED;
+    }
+    *out_stance = std::make_unique<exosuit_stance>(std::move(balance)).release();
     return EXOSUIT_STATUS_OK;
 }
 
@@ -236,6 +251,38 @@ EXOSUIT_API exosuit_status exosuit_allocator_exact_authority(exosuit_allocator *
         return EXOSUIT_STATUS_INVALID_ARG;
     }
     *out_result = allocator->impl->exact_authority(*request);
+    return EXOSUIT_STATUS_OK;
+}
+
+EXOSUIT_API exosuit_status exosuit_stance_create(const exosuit_safety_envelope *envelope,
+                                                 const exosuit_vehicle_params *vehicle,
+                                                 const exosuit_stance_params *params, double control_dt_s,
+                                                 exosuit_stance **out_stance, exosuit_envelope_fault *out_fault) noexcept {
+    if (envelope == nullptr || vehicle == nullptr || params == nullptr || out_stance == nullptr || out_fault == nullptr) {
+        return EXOSUIT_STATUS_INVALID_ARG;
+    }
+    *out_stance = nullptr;
+    try {
+        return make_stance({.envelope = *envelope, .vehicle = *vehicle, .params = *params, .control_dt_s = control_dt_s},
+                           out_stance, *out_fault);
+    } catch (const std::bad_alloc &) {
+        return EXOSUIT_STATUS_OUT_OF_MEMORY;
+    } catch (...) {
+        return EXOSUIT_STATUS_INTERNAL;
+    }
+}
+
+EXOSUIT_API void exosuit_stance_destroy(exosuit_stance *stance) noexcept {
+    const std::unique_ptr<exosuit_stance> owned(stance);  // takes ownership back from the caller
+}
+
+EXOSUIT_API exosuit_status exosuit_stance_step(exosuit_stance *stance, const exosuit_suit_state *state,
+                                               const exosuit_safety_status *status, const exosuit_stance_state *measured,
+                                               uint64_t now_mono_ns, exosuit_stance_command *out_command) noexcept {
+    if (stance == nullptr || state == nullptr || status == nullptr || measured == nullptr || out_command == nullptr) {
+        return EXOSUIT_STATUS_INVALID_ARG;
+    }
+    *out_command = stance->impl->step(*state, *status, *measured, now_mono_ns);
     return EXOSUIT_STATUS_OK;
 }
 

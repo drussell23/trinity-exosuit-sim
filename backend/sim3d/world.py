@@ -30,6 +30,7 @@ from ..aerodynamics.environmental_effects.atmospheric_density import density_at_
 from ..aerodynamics.flight_models.aerodynamic_forces import aerodynamic_forces
 from ..safety.allocator import SLOTS, thruster_state, thrusters
 from .actuators import AS_RATED, Imperfections, ThrusterPlant
+from .ankles import Ankles
 from .bluff_body import BluffBody
 from .frames import from_mujoco, quaternion_from_mujoco, quaternion_to_mujoco, to_mujoco
 from .. import skeleton
@@ -83,6 +84,7 @@ class SuitWorld:
         self._servos = {self.model.actuator(a).name: a for a in range(self.model.nu)
                         if self.model.actuator_trntype[a] == mujoco.mjtTrn.mjTRN_JOINT}
         self._pose = np.zeros(self.model.nu)      # where the servos point at the tick's end (rad), by actuator
+        self.ankles = Ankles(self.model, spec)
 
     def reset(self, position_m: Sequence[float], velocity_mps: Sequence[float] = (0.0, 0.0, 0.0),
               attitude: Sequence[float] = UPRIGHT) -> BodyState:
@@ -112,6 +114,7 @@ class SuitWorld:
         """Every hinge at 0, nothing moving, still air, the root turned to `attitude`."""
         mujoco.mj_resetData(self.model, self.data)
         self._pose[:], self.wind = 0.0, still
+        self.ankles.lock()
         self.data.qpos[3:7] = quaternion_to_mujoco(attitude)
         mujoco.mj_forward(self.model, self.data)
 
@@ -150,10 +153,32 @@ class SuitWorld:
         return self.state()
 
     def pose(self, targets: Mapping[str, float]) -> None:
-        """Where the pilot's hinge servos point at the end of the next tick (rad, by joint; the rest at 0)."""
+        """Where the pilot's hinge servos point at the end of the next tick (rad, by joint; the rest at 0). The ankles are
+        the suit's own (stand())."""
         self._pose[:] = 0.0
         for joint, angle in targets.items():
             self._pose[self._servos[joint]] = angle
+
+    def weighed_centre(self) -> np.ndarray:
+        """The centre of mass where the suit takes it to be, world, Y-up."""
+        return self.centre_of_mass()
+
+    def weighed_velocity(self) -> np.ndarray:
+        """That point's velocity, world, Y-up, limbs and all."""
+        mujoco.mj_subtreeVel(self.model, self.data)
+        return from_mujoco(self.data.subtree_linvel[self.body_id])
+
+    def stance_params(self) -> Optional[dict[str, float]]:
+        """What the standing balance is armed with; None where there are no ankles to drive."""
+        return self.ankles.params(self.ankles.rest_centre_ahead_m()) if self.ankles.fitted else None
+
+    def stance(self) -> Any:
+        """The ankles and the weighed centre as measured now (StanceState, world, Y-up)."""
+        return self.ankles.measured(self.data, self.weighed_centre(), self.weighed_velocity())
+
+    def stand(self, told: Optional[Any]) -> None:
+        """The balance's command for the next tick; None is no power: locked where they are."""
+        self.ankles.command(self.data, told)
 
     def hinge_angles(self) -> dict[str, float]:
         """Every hinge's angle now (rad), by joint."""
@@ -166,6 +191,8 @@ class SuitWorld:
         self.thrusters.command(self.data, [(getattr(applied, n).thrust_n, _xyz(getattr(applied, n).direction))
                                            for n in SLOTS])
         servos = list(self._servos.values())
+        for actuator, target in self.ankles.target.items():
+            self._pose[actuator] = target
         start = self.data.ctrl[servos].copy()    # the servos' targets move evenly over the tick, not in one jump
         for k in range(self.physics_steps):
             self.data.ctrl[servos] = start + (self._pose[servos] - start) * ((k + 1) / self.physics_steps)

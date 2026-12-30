@@ -539,6 +539,91 @@
           "name": "fallen_min_contact_fraction",
           "number": 33,
           "kind": "double"
+        },
+        {
+          "name": "ankle_trim_below_m",
+          "number": 34,
+          "kind": "double"
+        },
+        {
+          "name": "ankle_trim_rate_rad_s",
+          "number": 35,
+          "kind": "double"
+        },
+        {
+          "name": "ankle_trim_limit_rad",
+          "number": 36,
+          "kind": "double"
+        },
+        {
+          "name": "balance_release_thrust_share",
+          "number": 37,
+          "kind": "double"
+        },
+        {
+          "name": "balance_relock_thrust_share",
+          "number": 38,
+          "kind": "double"
+        },
+        {
+          "name": "balance_release_contact_debounce_s",
+          "number": 39,
+          "kind": "double"
+        },
+        {
+          "name": "balance_release_max_vz_m_s",
+          "number": 40,
+          "kind": "double"
+        },
+        {
+          "name": "balance_relock_max_vz_m_s",
+          "number": 41,
+          "kind": "double"
+        },
+        {
+          "name": "balance_release_handover_s",
+          "number": 42,
+          "kind": "double"
+        },
+        {
+          "name": "balance_capture_gain",
+          "number": 43,
+          "kind": "double"
+        },
+        {
+          "name": "balance_heel_margin_m",
+          "number": 44,
+          "kind": "double"
+        },
+        {
+          "name": "balance_toe_margin_m",
+          "number": 45,
+          "kind": "double"
+        },
+        {
+          "name": "balance_target_lean_rad",
+          "number": 46,
+          "kind": "double"
+        },
+        {
+          "name": "balance_trim_rate_per_s",
+          "number": 47,
+          "kind": "double"
+        },
+        {
+          "name": "balance_trim_max_m",
+          "number": 48,
+          "kind": "double"
+        },
+        {
+          "name": "balance_trim_max_lean_rad",
+          "number": 49,
+          "kind": "double"
+        },
+        {
+          "name": "balance_trim_max_pitch_rate_rad_s",
+          "number": 50,
+          "kind": "double"
         }
       ]
     },
@@ -553,6 +638,153 @@
         {
           "name": "gravity_m_s2",
           "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "sole_heel_m",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "sole_toe_m",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "sole_side_m",
+          "number": 5,
+          "kind": "double"
+        }
+      ]
+    },
+    "StanceParams": {
+      "c_name": "exosuit_stance_params",
+      "fields": [
+        {
+          "name": "centre_ahead_m",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "max_torque_nm",
+          "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "min_angle_rad",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "max_angle_rad",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "max_lock_torque_nm",
+          "number": 5,
+          "kind": "double"
+        }
+      ]
+    },
+    "AnkleState": {
+      "c_name": "exosuit_ankle_state",
+      "fields": [
+        {
+          "name": "position_m",
+          "number": 1,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "angle_rad",
+          "number": 2,
+          "kind": "double"
+        },
+        {
+          "name": "sole_pitch_rad",
+          "number": 3,
+          "kind": "double"
+        },
+        {
+          "name": "torque_nm",
+          "number": 4,
+          "kind": "double"
+        }
+      ]
+    },
+    "StanceState": {
+      "c_name": "exosuit_stance_state",
+      "fields": [
+        {
+          "name": "centre_of_mass_m",
+          "number": 1,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "centre_velocity_mps",
+          "number": 2,
+          "kind": "message",
+          "type": "Vector3"
+        },
+        {
+          "name": "ankle_l",
+          "number": 3,
+          "kind": "message",
+          "type": "AnkleState"
+        },
+        {
+          "name": "ankle_r",
+          "number": 4,
+          "kind": "message",
+          "type": "AnkleState"
+        }
+      ]
+    },
+    "AnkleCommand": {
+      "c_name": "exosuit_ankle_command",
+      "fields": [
+        {
+          "name": "angle_rad",
+          "number": 1,
+          "kind": "double"
+        },
+        {
+          "name": "torque_nm",
+          "number": 2,
+          "kind": "double"
+        }
+      ]
+    },
+    "StanceCommand": {
+      "c_name": "exosuit_stance_command",
+      "fields": [
+        {
+          "name": "released",
+          "number": 1,
+          "kind": "bool"
+        },
+        {
+          "name": "ankle_l",
+          "number": 2,
+          "kind": "message",
+          "type": "AnkleCommand"
+        },
+        {
+          "name": "ankle_r",
+          "number": 3,
+          "kind": "message",
+          "type": "AnkleCommand"
+        },
+        {
+          "name": "capture_point_m",
+          "number": 4,
+          "kind": "double"
+        },
+        {
+          "name": "trim_m",
+          "number": 5,
           "kind": "double"
         }
       ]

@@ -17,7 +17,7 @@ display group.
 """
 from __future__ import annotations
 
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 import mujoco
 import numpy as np
@@ -106,6 +106,18 @@ def _shape(body: Any, segment: skeleton.Segment, spec: Mapping[str, Any], origin
                   pos=_local(segment.box.centre, origin), **common)
 
 
+def _hold_at_rest(joint: Any, actuator: Any, hold: Optional[skeleton.Hold], servo: Mapping[str, float]) -> None:
+    """The servo's gains: the pilot's muscles, or the suit's own hold, which gives past its largest torque and adds its
+    drive's inertia to the joint, so that the floor contact, solved in the same step, feels a joint that resists."""
+    if hold is None:
+        actuator.set_to_position(kp=servo["stiffness_nm_per_rad"], kv=servo["damping_nms_per_rad"])
+        return
+    actuator.set_to_position(kp=hold.stiffness_nm_per_rad, kv=hold.damping_nms_per_rad)
+    joint.armature = hold.inertia_kg_m2
+    actuator.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
+    actuator.forcerange = [-hold.max_torque_nm, hold.max_torque_nm]
+
+
 def _joints(model: mujoco.MjSpec, body: Any, segment: skeleton.Segment, servo: Mapping[str, float],
             locked: bool) -> None:
     """The segment's joint: free for the root; each hinge axis limited and held at rest by a position servo.
@@ -118,10 +130,10 @@ def _joints(model: mujoco.MjSpec, body: Any, segment: skeleton.Segment, servo: M
         return
     for axis, (low, high) in zip(HINGE_AXES, segment.limits_rad):
         name = f"{segment.name}_{axis}"
-        body.add_joint(name=name, type=mujoco.mjtJoint.mjJNT_HINGE, axis=_local(BODY_AXES[axis], np.zeros(3)),
-                       range=[low, high], limited=mujoco.mjtLimited.mjLIMITED_TRUE)
+        joint = body.add_joint(name=name, type=mujoco.mjtJoint.mjJNT_HINGE, axis=_local(BODY_AXES[axis], np.zeros(3)),
+                               range=[low, high], limited=mujoco.mjtLimited.mjLIMITED_TRUE)
         servo_act = model.add_actuator(name=name, target=name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
-        servo_act.set_to_position(kp=servo["stiffness_nm_per_rad"], kv=servo["damping_nms_per_rad"])
+        _hold_at_rest(joint, servo_act, segment.hold, servo)
 
 
 def thruster_site(name: str) -> str:

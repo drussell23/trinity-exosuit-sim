@@ -277,6 +277,23 @@ typedef struct exosuit_safety_envelope {
     double fallen_quiet_s; /* field 31 */
     double fallen_window_s; /* field 32 */
     double fallen_min_contact_fraction; /* field 33 */
+    double ankle_trim_below_m; /* field 34 */
+    double ankle_trim_rate_rad_s; /* field 35 */
+    double ankle_trim_limit_rad; /* field 36 */
+    double balance_release_thrust_share; /* field 37 */
+    double balance_relock_thrust_share; /* field 38 */
+    double balance_release_contact_debounce_s; /* field 39 */
+    double balance_release_max_vz_m_s; /* field 40 */
+    double balance_relock_max_vz_m_s; /* field 41 */
+    double balance_release_handover_s; /* field 42 */
+    double balance_capture_gain; /* field 43 */
+    double balance_heel_margin_m; /* field 44 */
+    double balance_toe_margin_m; /* field 45 */
+    double balance_target_lean_rad; /* field 46 */
+    double balance_trim_rate_per_s; /* field 47 */
+    double balance_trim_max_m; /* field 48 */
+    double balance_trim_max_lean_rad; /* field 49 */
+    double balance_trim_max_pitch_rate_rad_s; /* field 50 */
 } exosuit_safety_envelope;
 enum {
     EXOSUIT_SAFETY_ENVELOPE_MAX_THRUST_N_FIELD = 1,
@@ -311,17 +328,110 @@ enum {
     EXOSUIT_SAFETY_ENVELOPE_FALLEN_QUIET_S_FIELD = 31,
     EXOSUIT_SAFETY_ENVELOPE_FALLEN_WINDOW_S_FIELD = 32,
     EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD = 33,
-    EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT = 32,
+    EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_BELOW_M_FIELD = 34,
+    EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_RATE_RAD_S_FIELD = 35,
+    EXOSUIT_SAFETY_ENVELOPE_ANKLE_TRIM_LIMIT_RAD_FIELD = 36,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_THRUST_SHARE_FIELD = 37,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_THRUST_SHARE_FIELD = 38,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_CONTACT_DEBOUNCE_S_FIELD = 39,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_MAX_VZ_M_S_FIELD = 40,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELOCK_MAX_VZ_M_S_FIELD = 41,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_RELEASE_HANDOVER_S_FIELD = 42,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_CAPTURE_GAIN_FIELD = 43,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_HEEL_MARGIN_M_FIELD = 44,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_TOE_MARGIN_M_FIELD = 45,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_TARGET_LEAN_RAD_FIELD = 46,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_RATE_PER_S_FIELD = 47,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_M_FIELD = 48,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_LEAN_RAD_FIELD = 49,
+    EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_PITCH_RATE_RAD_S_FIELD = 50,
+    EXOSUIT_SAFETY_ENVELOPE_FIELD_COUNT = 49,
 };
 
 typedef struct exosuit_vehicle_params {
     double mass_kg; /* field 1 */
     double gravity_m_s2; /* field 2 */
+    double sole_heel_m; /* field 3 */
+    double sole_toe_m; /* field 4 */
+    double sole_side_m; /* field 5 */
 } exosuit_vehicle_params;
 enum {
     EXOSUIT_VEHICLE_PARAMS_MASS_KG_FIELD = 1,
     EXOSUIT_VEHICLE_PARAMS_GRAVITY_M_S2_FIELD = 2,
-    EXOSUIT_VEHICLE_PARAMS_FIELD_COUNT = 2,
+    EXOSUIT_VEHICLE_PARAMS_SOLE_HEEL_M_FIELD = 3,
+    EXOSUIT_VEHICLE_PARAMS_SOLE_TOE_M_FIELD = 4,
+    EXOSUIT_VEHICLE_PARAMS_SOLE_SIDE_M_FIELD = 5,
+    EXOSUIT_VEHICLE_PARAMS_FIELD_COUNT = 5,
+};
+
+typedef struct exosuit_stance_params {
+    double centre_ahead_m; /* field 1 */
+    double max_torque_nm; /* field 2 */
+    double min_angle_rad; /* field 3 */
+    double max_angle_rad; /* field 4 */
+    double max_lock_torque_nm; /* field 5 */
+} exosuit_stance_params;
+enum {
+    EXOSUIT_STANCE_PARAMS_CENTRE_AHEAD_M_FIELD = 1,
+    EXOSUIT_STANCE_PARAMS_MAX_TORQUE_NM_FIELD = 2,
+    EXOSUIT_STANCE_PARAMS_MIN_ANGLE_RAD_FIELD = 3,
+    EXOSUIT_STANCE_PARAMS_MAX_ANGLE_RAD_FIELD = 4,
+    EXOSUIT_STANCE_PARAMS_MAX_LOCK_TORQUE_NM_FIELD = 5,
+    EXOSUIT_STANCE_PARAMS_FIELD_COUNT = 5,
+};
+
+typedef struct exosuit_ankle_state {
+    exosuit_vector3 position_m; /* field 1 */
+    double angle_rad; /* field 2 */
+    double sole_pitch_rad; /* field 3 */
+    double torque_nm; /* field 4 */
+} exosuit_ankle_state;
+enum {
+    EXOSUIT_ANKLE_STATE_POSITION_M_FIELD = 1,
+    EXOSUIT_ANKLE_STATE_ANGLE_RAD_FIELD = 2,
+    EXOSUIT_ANKLE_STATE_SOLE_PITCH_RAD_FIELD = 3,
+    EXOSUIT_ANKLE_STATE_TORQUE_NM_FIELD = 4,
+    EXOSUIT_ANKLE_STATE_FIELD_COUNT = 4,
+};
+
+typedef struct exosuit_stance_state {
+    exosuit_vector3 centre_of_mass_m; /* field 1 */
+    exosuit_vector3 centre_velocity_mps; /* field 2 */
+    exosuit_ankle_state ankle_l; /* field 3 */
+    exosuit_ankle_state ankle_r; /* field 4 */
+} exosuit_stance_state;
+enum {
+    EXOSUIT_STANCE_STATE_CENTRE_OF_MASS_M_FIELD = 1,
+    EXOSUIT_STANCE_STATE_CENTRE_VELOCITY_MPS_FIELD = 2,
+    EXOSUIT_STANCE_STATE_ANKLE_L_FIELD = 3,
+    EXOSUIT_STANCE_STATE_ANKLE_R_FIELD = 4,
+    EXOSUIT_STANCE_STATE_FIELD_COUNT = 4,
+};
+
+typedef struct exosuit_ankle_command {
+    double angle_rad; /* field 1 */
+    double torque_nm; /* field 2 */
+} exosuit_ankle_command;
+enum {
+    EXOSUIT_ANKLE_COMMAND_ANGLE_RAD_FIELD = 1,
+    EXOSUIT_ANKLE_COMMAND_TORQUE_NM_FIELD = 2,
+    EXOSUIT_ANKLE_COMMAND_FIELD_COUNT = 2,
+};
+
+typedef struct exosuit_stance_command {
+    bool released; /* field 1 */
+    exosuit_ankle_command ankle_l; /* field 2 */
+    exosuit_ankle_command ankle_r; /* field 3 */
+    double capture_point_m; /* field 4 */
+    double trim_m; /* field 5 */
+} exosuit_stance_command;
+enum {
+    EXOSUIT_STANCE_COMMAND_RELEASED_FIELD = 1,
+    EXOSUIT_STANCE_COMMAND_ANKLE_L_FIELD = 2,
+    EXOSUIT_STANCE_COMMAND_ANKLE_R_FIELD = 3,
+    EXOSUIT_STANCE_COMMAND_CAPTURE_POINT_M_FIELD = 4,
+    EXOSUIT_STANCE_COMMAND_TRIM_M_FIELD = 5,
+    EXOSUIT_STANCE_COMMAND_FIELD_COUNT = 5,
 };
 
 typedef struct exosuit_thruster_setpoint {
@@ -578,6 +688,11 @@ enum {
     X(exosuit_thrust_command) \
     X(exosuit_safety_envelope) \
     X(exosuit_vehicle_params) \
+    X(exosuit_stance_params) \
+    X(exosuit_ankle_state) \
+    X(exosuit_stance_state) \
+    X(exosuit_ankle_command) \
+    X(exosuit_stance_command) \
     X(exosuit_thruster_setpoint) \
     X(exosuit_thruster_setpoints) \
     X(exosuit_flight_control_config) \

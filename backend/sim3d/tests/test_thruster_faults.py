@@ -43,6 +43,9 @@ class Witness:
         self.stalling, self.ticks, self.last_ns, self.stalled = stalling, 0, 0, 0
         self.disagreement_n, self.same_mask, self.peak_n = 0.0, True, 0.0
 
+    def __getattr__(self, name):
+        return getattr(self.limiter, name)   # all else is the limiter's own
+
     def evaluate(self, state, command, now_ns):
         self.ticks += 1
         if self.stalling and self.ticks % GATE["stall_every"] == 0:
@@ -85,6 +88,7 @@ class Flight:
         for _ in range(round(seconds / self.dt)):
             wanted = self.pilot.thrust(self.world.state(), self.dt) if force_n is None else force_n
             tick = self.loop.tick(wanted, self.pilot.heading(self.dt))
+            self.pilot.observe(tick.status)
             self.heights_m.append(float(tick.state.position_m[1]))
             self.made_n.append(self.world.thrusters.thrust.copy())
             self.modes.add(tick.status.mode)

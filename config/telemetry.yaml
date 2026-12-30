@@ -49,6 +49,11 @@ pilot:                       # flies intents: position control whose thrust alwa
   integral_ratio: 0.1        # vertical integral pole, as a share of the natural frequency
   tilt_fraction: 0.5         # lateral thrust tilts at most this share of the envelope's max_tilt_rad
   turn_rate_fraction: 0.6    # the heading turns at this share of max_angular_rate_rad_s; past it the failsafe flies
+  landing:
+    floor_penetration_m: 0.1   # aimed this far under the floor: toward the floor itself, the last millimetre took over a minute.
+                               # Only within the envelope's wow_contact_gap_m of it: from higher up a suit that loses a boot lands harder...
+    max_drift_m_s: 0.1         # ...and only this slow sideways, counting the speed it would pick up on the way back to its spot:
+                               # a suit set down while drifting trips over its own feet
   poses:                     # limb movements flown in the articulation tests (step4 §6.2); every other hinge stays at rest
     # Each grows from rest over ramp_in_s, starting and ending gently. With frequency_hz every joint then swings
     # between plus and minus its target; without it, it holds the target. Sizes: operator, 2026-12-26 (step4 §4.7).

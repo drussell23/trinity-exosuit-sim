@@ -9,6 +9,7 @@
 
 #include "exosuit/allocator.hpp"
 #include "exosuit/safety_limiter.hpp"
+#include "exosuit/stance_balance.hpp"
 
 #include <atomic>
 #include <cstddef>
@@ -128,10 +129,27 @@ void landing_burst() {
     t::check(g_allocations.load() == before, "evaluate() allocated on the heap touching down");
 }
 
+// The ankles' balance: standing, shoved about, hopping, unreadable, fallen.
+void stance_burst() {
+    namespace t = exosuit::test;
+    exosuit_envelope_fault fault{};
+    auto balance = exosuit::StanceBalance::create({.envelope = t::envelope(), .vehicle = t::vehicle(), .params = t::stance_params(),
+                                                   .control_dt_s = t::kControlDt,}, fault);
+    const std::size_t before = g_allocations.load();
+    std::size_t released = 0;
+    for (std::size_t i = 0; i < 4'000; ++i) {
+        const t::Standing now = t::standing_tick(i);
+        released += balance->step(now.state, now.status, now.stance, (i + 1) * t::kTickNs).released ? 1U : 0U;
+    }
+    t::check(g_allocations.load() == before, "the balance allocated on the heap");
+    t::check(released > 1'000 && released < 4'000, "the burst both balanced and locked");
+}
+
 }  // namespace
 
 int main() {
     check_counter();
+    stance_burst();
     landing_burst();
     allocator_burst();
     pipeline_burst(EXOSUIT_THRUSTER_GEOMETRY_LIVE);

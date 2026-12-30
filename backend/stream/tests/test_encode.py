@@ -24,7 +24,8 @@ def sample_frame():
     applied = setpoints([setpoint(300.0 + i, (0.0, 1.0, 0.0)) for i in range(4)])
     status = SafetyStatus(np.array([10.0, 950.0, -5.0]), Verdict.VERDICT_LIMITED,
                           frozenset({Limit.LIMIT_SLEW, Limit.LIMIT_TILT}), 42, Mode.MODE_NOMINAL,
-                          Barrier.BARRIER_FLOOR, 1.75, -0.125, 37.5, applied, np.array([1.5, -2.0, 0.25]), 4, 1796.0, 6.5, 12.25)
+                          Barrier.BARRIER_FLOOR, 1.75, -0.125, 37.5, applied, np.array([1.5, -2.0, 0.25]), 4, 1796.0, 6.5, 12.25,
+                          native=None)
     goal = Goal(GoalKind.WAYPOINT, 7, np.array([30.0, 12.0, -20.0]))
     return Frame(125, 1_250_000_000, SimpleNamespace(state=state, status=status), goal)
 

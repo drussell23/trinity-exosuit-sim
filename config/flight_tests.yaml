@@ -170,3 +170,37 @@ fallen:                    # step5_fallen_suit.md: a suit past max_tilt_rad on t
 
 flips:                     # 4d+: closed_loop_test's recoveries from about pi, ideal and lagged
   max_flip_overshoot_rad: 0.01   # native/tests/CMakeLists.txt reads this line
+
+ankle_hold:                # standing balance B-1: the ankle the suit holds, through a silent landing on the thrusters
+  altitude_m: 10.0
+  seconds: 30.0
+  max_bend_rad: 0.005
+  settle_s: 10.0           # after touchdown, a held ankle must not buzz: on the floor every tick, and at the end...
+  rest_speed_m_s: 1.0e-3   # ...slower than this, with the hold's damping as set and at...
+  damping_margin: 0.5      # ...this much of it
+
+standing_balance:          # standing_balance.md B-2: the suit balances on its ankles with the thrusters off
+  gap_m: 0.02              # set down as in touchdowns, silent...
+  sink_m_s: 0.4
+  settle_s: 4.0            # ...and stood this long before anything happens to it
+  after_s: 8.0             # judged this long after a shove
+  max_lean_rad: 0.0349     # 2 degrees, standing
+  rest_speed_m_s: 1.0e-3
+  late_ticks: 2            # the balance reads its ankles and centre this late...
+  noise: {centre_m: 0.002, speed_m_s: 0.01, ankle_rad: 0.002}   # ...with this much noise on each axis (one sigma)
+  shoves:                  # speed given to the whole suit at once; centre_back_m: the pilot's own centre, as weighed
+    - {way: back, speed_m_s: 0.3, centre_back_m: 0.0, stands: true}
+    - {way: back, speed_m_s: 0.25, centre_back_m: 0.03, stands: true}
+    - {way: back, speed_m_s: 0.28, centre_back_m: 0.03, stands: true}      # with a heel margin of 0.015 it fell
+    - {way: back, speed_m_s: 0.3, centre_back_m: 0.03, stands: false}     # past what the heel can hold: it falls and switches off
+    - {way: forward, speed_m_s: 0.3, centre_back_m: 0.0, stands: true}
+    - {way: left, speed_m_s: 0.3, centre_back_m: 0.0, stands: true}
+    - {way: left, speed_m_s: 0.6, centre_back_m: 0.0, stands: true}
+  tipped:                  # H-43: set down leaning back about 17 degrees, falling rather than skipping along the floor
+    leans_rad: [0.294, 0.297, 0.3, 0.3015, 0.30225, 0.303, 0.30375, 0.3045, 0.306]
+    max_latch_s: 1.6       # from touching down to switched off
+    pilot_s: 8.0
+    max_hop_m: 0.10        # catching itself on its thrusters it leaves the floor by this much (0.066 before the ankles moved)
+    max_rise_m: 0.05
+  stuck_contact: {altitude_m: 20.0, sound_below_m: 0.5, max_sink_m_s: 0.5}
+  retakeoff: {idle_s: 20.0, altitude_m: 3.0, within_s: 6.0, max_later_s: 0.05}   # 20 s landed costs the next takeoff at most this

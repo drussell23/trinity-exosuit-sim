@@ -87,6 +87,7 @@ SCHEMA: dict[str, Any] = {
         "integral_ratio": number(">= 0", lambda v: v >= 0.0),
         "tilt_fraction": number("in (0, 1]", lambda v: 0.0 < v <= 1.0),
         "turn_rate_fraction": number("in (0, 1)", lambda v: 0.0 < v < 1.0),
+        "landing": {"floor_penetration_m": number(">= 0", lambda v: v >= 0.0), "max_drift_m_s": POSITIVE},
         "poses": {name: POSE for name in POSES},
     },
 }

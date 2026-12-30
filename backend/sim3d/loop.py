@@ -21,6 +21,7 @@ import numpy as np
 from ..safety.allocator import point_mass_thrusters, vector3
 from ..safety.abi import STRUCTS
 from ..safety.limiter import Geometry, SafetyLimiter, SafetyStatus, Telemetry, ThrusterEcho, suit_state
+from ..safety.stance import StanceBalance
 from .feedforward import LimbMovement, to_world
 from .parity import check_parity, vehicle_params
 from .world import BodyState, SuitWorld
@@ -36,6 +37,7 @@ class Tick:
     state: BodyState                 # after the tick
     status: SafetyStatus             # what the limiter did
     requested_n: Optional[np.ndarray]  # what the brain asked for; None when it was silent
+    stance: Optional[Any] = None     # what the ankles were told (StanceCommand); None: this body has none to drive
 
     @property
     def clamped_n(self) -> float:
@@ -103,6 +105,9 @@ class LiveBody(Protocol):
     def composite_inertia(self) -> np.ndarray: ...
     def step_thrusters(self, applied: Any, fault_mask: int = 0) -> BodyState: ...
     def pose(self, targets: Mapping[str, float]) -> None: ...   # only a body with hinges is given a movement
+    def stance_params(self) -> Optional[Mapping[str, float]]: ...   # None: no ankles, and neither of the next two is called
+    def stance(self) -> Any: ...
+    def stand(self, told: Optional[Any]) -> None: ...
 
 
 def live_limiter(body: LiveBody, envelope: Mapping[str, float], vehicle: Mapping[str, float]) -> SafetyLimiter:
@@ -123,13 +128,16 @@ def inertia_struct(j: np.ndarray) -> Any:
 
 class LiveLoop:
     """The LIVE closed loop: the body's thruster telemetry and inertia in, the applied setpoints out. While the limbs
-    move (move()), the torque their plan takes goes in as the feedforward, open loop (feedforward.py)."""
+    move (move()), the torque their plan takes goes in as the feedforward, open loop (feedforward.py). A body with ankles to
+    drive stands on them: the balance follows the limiter in the same tick (docs/specs/standing_balance.md)."""
 
     def __init__(self, body: LiveBody, limiter: SafetyLimiter, health: Telemetry = NOMINAL):
         self.body, self.limiter, self.health = body, limiter, health
         self.failed: frozenset = frozenset()   # slots whose health flag reads false (the limiter masks them)
         self.ticks, self._sequence = 0, 0
         self._movement: Optional[LimbMovement] = None
+        feet = body.stance_params()
+        self.balance = StanceBalance(limiter, feet, body.control_dt_s) if feet is not None else None
         self._began = 0
 
     def move(self, movement: LimbMovement) -> None:
@@ -144,11 +152,15 @@ class LiveLoop:
         if wanted is not None:
             self._sequence += 1
             command = (self._sequence, np.asarray(wanted, float), float(heading_rad))
-        status = self.limiter.evaluate(self._native_state(state, now_s), command, round(now_s * 1e9))
+        native, now_ns = self._native_state(state, now_s), round(now_s * 1e9)
+        status, told = self.limiter.evaluate(native, command, now_ns), None
+        if self.balance is not None:
+            told = self.balance.step(native, status, self.body.stance(), now_ns)
+            self.body.stand(told)
         if self._movement is not None:
             self.body.pose(self._movement.targets((self.ticks - self._began) * self.body.control_dt_s))
         return Tick(self.body.step_thrusters(status.applied, status.thruster_fault_mask), status,
-                    None if command is None else command[1])
+                    None if command is None else command[1], told)
 
     def _native_state(self, state: BodyState, now_s: float) -> Any:
         health = dataclasses.replace(self.health, attitude=tuple(state.attitude),

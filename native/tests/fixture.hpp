@@ -35,10 +35,24 @@ inline exosuit_safety_envelope envelope() noexcept {
             .thruster_fault_lag_tolerance = 0.5, .floor_barrier_single_fault_tolerant = true,
             .fault_lift_rise_n_per_s = 300.0,
             .fallen_quiet_s = 0.10, .fallen_window_s = 0.50, .fallen_min_contact_fraction = 0.50,
+            .ankle_trim_below_m = 3.0, .ankle_trim_rate_rad_s = 0.1, .ankle_trim_limit_rad = 0.1,
+            .balance_release_thrust_share = 0.8, .balance_relock_thrust_share = 0.9, .balance_release_contact_debounce_s = 0.05,
+            .balance_release_max_vz_m_s = 0.10, .balance_relock_max_vz_m_s = 0.30, .balance_release_handover_s = 0.1,
+            .balance_capture_gain = 1.0, .balance_heel_margin_m = 0.015, .balance_toe_margin_m = 0.020,
+            .balance_target_lean_rad = 0.0122, .balance_trim_rate_per_s = 0.5, .balance_trim_max_m = 0.03,
+            .balance_trim_max_lean_rad = 0.10, .balance_trim_max_pitch_rate_rad_s = 0.05,
     };
 }
 
-inline exosuit_vehicle_params vehicle() noexcept { return {.mass_kg = 100.0, .gravity_m_s2 = 9.80665}; }
+// N-120's weight and soles (config/suit_spec.yaml).
+inline exosuit_vehicle_params vehicle() noexcept { return {.mass_kg = 100.0, .gravity_m_s2 = 9.80665, .sole_heel_m = 0.081, .sole_toe_m = 0.247,
+                                                                .sole_side_m = 0.2855,}; }
+
+// N-120's ankles (config/suit_spec.yaml), the pilot's centre 4 mm ahead of the ankles.
+inline exosuit_stance_params stance_params() noexcept {
+    return {.centre_ahead_m = 0.004, .max_torque_nm = 60.0, .min_angle_rad = -0.5, .max_angle_rad = 0.5,
+            .max_lock_torque_nm = 500.0,};
+}
 
 inline double hover_n() noexcept { return vehicle().mass_kg * vehicle().gravity_m_s2; }
 

@@ -19,6 +19,7 @@
 #include "exosuit/allocation_geometry.hpp"
 #include "exosuit/allocator.hpp"
 #include "exosuit/safety_limiter.hpp"
+#include "exosuit/stance_balance.hpp"
 
 #include <algorithm>
 #include <array>
@@ -277,9 +278,28 @@ Samples measure_screen(bool stopped) {
     return out;
 }
 
+// The balance runs in the same tick, after evaluate(): its cost is added to that tick's budget, so it must be next to nothing.
+void check_stance() {
+    exosuit_envelope_fault fault{};
+    auto balance = exosuit::StanceBalance::create({.envelope = exosuit::test::envelope(), .vehicle = exosuit::test::vehicle(),
+                                                   .params = exosuit::test::stance_params(), .control_dt_s = exosuit::test::kControlDt,}, fault);
+    Samples out{.cpu_ns = std::vector<std::int64_t>(kEvaluateCalls), .wall_ns = std::vector<std::int64_t>(kEvaluateCalls)};
+    for (std::size_t i = 0; i < kEvaluateCalls; ++i) {
+        const exosuit::test::Standing t = exosuit::test::standing_tick(i);
+        const auto start = std::chrono::steady_clock::now();
+        const std::int64_t cpu_start = thread_cpu_ns();
+        out.lift_sum_n += balance->step(t.state, t.status, t.stance, (i + 1) * exosuit::test::kTickNs).ankle_l.torque_nm;
+        out.cpu_ns[i] = thread_cpu_ns() - cpu_start;
+        out.wall_ns[i] = (std::chrono::steady_clock::now() - start).count();
+    }
+    const auto [mean, p999] = report("standing balance step", out);
+    exosuit::test::check(mean < kScreenBudgetNs && p999 < kScreenBudgetNs && std::isfinite(out.lift_sum_n), "the balance within 10 us");
+}
+
 }  // namespace
 
 int main() {
+    check_stance();
     check_allocator();
     // Step 4's headroom (reported, not judged): moving limbs, so every tick misses the authority cache and
     // solves warm from its mask's own sets, with the same cold fault cycle.

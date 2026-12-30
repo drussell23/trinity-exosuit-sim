@@ -136,6 +136,37 @@ inline exosuit_thrust_command landing_command(std::size_t i) noexcept {
     return command(i + 1, kUp * (i % 2 == 0 ? 0.995 * hover_n() : 0.0));
 }
 
+// The standing balance's inputs: a suit on its boots rocking, thrust off; every 500 ticks a hop, then an unreadable tick.
+struct Standing {
+    exosuit_suit_state state;
+    exosuit_safety_status status;
+    exosuit_stance_state stance;
+};
+
+inline Standing standing_tick(std::size_t i) noexcept {
+    const double phase = 0.02 * static_cast<double>(i);
+    const double lean = 0.05 * std::sin(phase);
+    exosuit_suit_state s = state_at(i % 500 < 20 ? 0.05 : 0.0);
+    s.attitude = {.w = std::cos(0.5 * lean), .x = std::sin(0.5 * lean), .y = 0.0, .z = 0.0};
+    s.angular_velocity_rps.x = 0.1 * std::cos(phase);
+    const exosuit_ankle_state left{.position_m = {.x = 0.18, .y = 0.07, .z = -0.004}, .angle_rad = -lean, .sole_pitch_rad = 0.0,
+                                   .torque_nm = i % 500 == 21 ? std::nan("") : 20.0,};
+    exosuit_ankle_state right = left;
+    right.position_m.x = -left.position_m.x;
+    return {.state = s, .status = {},
+            .stance = {.centre_of_mass_m = {.x = 0.0, .y = 1.05, .z = 1.05 * std::sin(lean)},
+                       .centre_velocity_mps = {.x = 0.0, .y = 0.0, .z = 0.1 * std::cos(phase)}, .ankle_l = left, .ankle_r = right,},};
+}
+
+// Every field equal: the struct has padding, so its bytes are not compared.
+inline bool same_command(const exosuit_stance_command &a, const exosuit_stance_command &b) noexcept {
+    const auto ankle = [](const exosuit_ankle_command &x, const exosuit_ankle_command &y) {
+        return x.angle_rad == y.angle_rad && x.torque_nm == y.torque_nm;
+    };
+    return a.released == b.released && ankle(a.ankle_l, b.ankle_l) && ankle(a.ankle_r, b.ankle_r) &&
+           a.capture_point_m == b.capture_point_m && a.trim_m == b.trim_m;
+}
+
 }  // namespace exosuit::test
 
 #endif  // EXOSUIT_TESTS_WORKLOAD_HPP

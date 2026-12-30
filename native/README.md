@@ -66,6 +66,18 @@ In order, each tick:
    control period, and refuses a geometry it cannot fly: rule F1 (gimbal and slew
    reach per tick), max_thrust_n ≤ Σ T_max, an attitude loop under
    `attitude_min_damping_ratio` or `attitude_min_phase_margin_deg`.
+11. **Contact in the failsafes (`docs/specs/standing_balance.md` B5, C-5).** A silent or latched suit that is down idles its thrusters
+   too, until it leaves the floor or drops. In those modes contact is believed only near the floor: at most `wow_contact_gap_m`
+   plus how high the low corner of its soles would hold it at this tilt (`floor.hpp`: heel, toe or side, whichever way it leans). So a
+   contact sensor stuck on aloft changes nothing. Once idle it stays so through a hop, up to where its farthest corner would lift it. `watch_for_fall` still takes contact as it comes (hazard H-14).
+
+## Standing balance
+
+`stance_balance.cpp` runs in the same tick, after `evaluate()`, and never touches a thruster. It says whether the ankles are
+locked at an angle or released with a torque. They are released only with unbroken contact, near the floor, slow, upright and with
+the thrusters carrying little; any one of those lost locks them that tick. Released, it keeps the centre of pressure ahead of
+where the weight is heading, inside the sole and the drive's torque. Anything it cannot read locks them. It is armed with the
+limiter's own envelope (`ankle`, `balance` in `config/safety_envelope.yaml`) and allocates nothing.
 
 **What each status reports** (`SafetyStatus` in `suit.proto`), besides the thrust,
 verdict, limits bitmask and mode:

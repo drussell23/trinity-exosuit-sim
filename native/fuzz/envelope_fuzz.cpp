@@ -18,7 +18,7 @@ namespace {
 using exosuit::fuzz::ByteReader;
 
 // The highest field number, not how many there are: 20 is retired.
-constexpr std::int32_t kLastEnvelopeField = EXOSUIT_SAFETY_ENVELOPE_FALLEN_MIN_CONTACT_FRACTION_FIELD;
+constexpr std::int32_t kLastEnvelopeField = EXOSUIT_SAFETY_ENVELOPE_BALANCE_TRIM_MAX_PITCH_RATE_RAD_S_FIELD;
 
 void require(bool held) {
     if (!held) {
@@ -36,7 +36,13 @@ exosuit_safety_envelope envelope(ByteReader &in) {
                           &e.wow_cutback_thrust_fraction, &e.wow_takeoff_thrust_fraction, &e.wow_contact_gap_m,
                           &e.wow_drop_speed_m_s, &e.wow_window_s, &e.wow_min_contact_fraction,
                           &e.thruster_fault_residual_n, &e.thruster_fault_window_s, &e.thruster_fault_lag_tolerance,
-                          &e.fault_lift_rise_n_per_s, &e.fallen_quiet_s, &e.fallen_window_s, &e.fallen_min_contact_fraction}) {
+                          &e.fault_lift_rise_n_per_s, &e.fallen_quiet_s, &e.fallen_window_s, &e.fallen_min_contact_fraction,
+                          &e.ankle_trim_below_m, &e.ankle_trim_rate_rad_s, &e.ankle_trim_limit_rad,
+                          &e.balance_release_thrust_share, &e.balance_relock_thrust_share, &e.balance_release_contact_debounce_s,
+                          &e.balance_release_max_vz_m_s, &e.balance_relock_max_vz_m_s, &e.balance_release_handover_s,
+                          &e.balance_capture_gain, &e.balance_heel_margin_m, &e.balance_toe_margin_m,
+                          &e.balance_target_lean_rad, &e.balance_trim_rate_per_s, &e.balance_trim_max_m,
+                          &e.balance_trim_max_lean_rad, &e.balance_trim_max_pitch_rate_rad_s}) {
         *field = in.take<double>();
     }
     e.floor_barrier_single_fault_tolerant = (in.take<std::uint8_t>() & 1U) != 0U;
@@ -91,7 +97,8 @@ bool names_a_field(const exosuit_envelope_fault &f) {
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {
     ByteReader in(std::span<const std::uint8_t>(data, size));
     const exosuit_safety_envelope e = envelope(in);
-    const exosuit_vehicle_params v{.mass_kg = in.take<double>(), .gravity_m_s2 = in.take<double>()};
+    const exosuit_vehicle_params v{.mass_kg = in.take<double>(), .gravity_m_s2 = in.take<double>(), .sole_heel_m = in.take<double>(),
+                                   .sole_toe_m = in.take<double>(), .sole_side_m = in.take<double>()};
     const bool live = (in.take<std::uint8_t>() & 1U) != 0U;
     exosuit::SafetyLimiter::Arming a =
         exosuit::test::arming(live ? EXOSUIT_THRUSTER_GEOMETRY_LIVE : EXOSUIT_THRUSTER_GEOMETRY_POINT_MASS);
